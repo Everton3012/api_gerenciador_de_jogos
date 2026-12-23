@@ -1,41 +1,43 @@
-// src/auth/strategies/facebook.strategy.ts
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { Strategy, Profile } from 'passport-facebook';
+import { Profile, Strategy } from 'passport-facebook';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
+import type { NormalizedOAuthProfile } from '../helpers/oauth-config.helper';
 
 @Injectable()
 export class FacebookStrategy extends PassportStrategy(Strategy, 'facebook') {
   constructor(
-    private configService: ConfigService,
-    private authService: AuthService,
+    configService: ConfigService,
+    private readonly authService: AuthService,
   ) {
-    const clientID = configService.get<string>('FACEBOOK_CLIENT_ID');
-    const clientSecret = configService.get<string>('FACEBOOK_CLIENT_SECRET');
-    const callbackURL = configService.get<string>('FACEBOOK_CALLBACK_URL');
-
-    if (!clientID || !clientSecret || !callbackURL) {
-      console.warn('Facebook OAuth credentials not configured. Facebook login will not work.');
-    }
-
     super({
-      clientID: clientID || '',
-      clientSecret: clientSecret || '',
-      callbackURL: callbackURL || '',
+      clientID: configService.getOrThrow<string>('FACEBOOK_CLIENT_ID'),
+      clientSecret: configService.getOrThrow<string>('FACEBOOK_CLIENT_SECRET'),
+      callbackURL: configService.getOrThrow<string>('FACEBOOK_CALLBACK_URL'),
       scope: ['email'],
       profileFields: ['id', 'displayName', 'emails', 'photos'],
     });
   }
 
   async validate(
-    accessToken: string,
-    refreshToken: string,
+    _accessToken: string,
+    _refreshToken: string,
     profile: Profile,
-    done: (error: any, user?: any, info?: any) => void,
-  ): Promise<any> {
+    done: (error: unknown, user?: unknown, info?: unknown) => void,
+  ): Promise<void> {
     try {
-      const user = await this.authService.validateOAuthUser(profile, 'facebook');
+      const primaryEmail = profile.emails?.[0]?.value ?? '';
+      const normalized: NormalizedOAuthProfile = {
+        provider: 'facebook',
+        providerId: profile.id,
+        email: primaryEmail,
+        emailVerified: Boolean(primaryEmail),
+        name: profile.displayName || 'Usuário',
+        avatarUrl: profile.photos?.[0]?.value ?? null,
+      };
+
+      const user = await this.authService.validateOAuthUser(normalized);
       done(null, user);
     } catch (error) {
       done(error, false);

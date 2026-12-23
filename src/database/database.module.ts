@@ -6,15 +6,21 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
   imports: [
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        url: configService.get<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false, 
-        migrations: ['dist/migrations/*.js'],
-        migrationsRun: true,
-        ssl: false,
-      }),
+      useFactory: (configService: ConfigService) => {
+        const useSsl = configService.get<string>('DATABASE_SSL') === 'true';
+        const migrationsRun =
+          configService.get<string>('DATABASE_MIGRATIONS_RUN') === 'true';
+
+        return {
+          type: 'postgres',
+          url: configService.get<string>('DATABASE_URL'),
+          autoLoadEntities: true,
+          synchronize: false,
+          migrations: ['dist/migrations/*.js'],
+          migrationsRun,
+          ssl: useSsl ? { rejectUnauthorized: false } : false,
+        };
+      },
       inject: [ConfigService],
     }),
   ],

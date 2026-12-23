@@ -6,5 +6,8 @@
     "INVALID_TEAM_COUNT": "Número de equipos inválido. Esperado: {expected}, Recibido: {received}",
     "PLAYERS_NOT_IN_MATCH": "Uno o más jugadores no pertenecen a esta partida",
     "DUPLICATE_PLAYERS": "No se permiten jugadores duplicados",
-    "MISSING_PLAYERS": "Todos los jugadores de la partida deben estar en un equipo"
+    "MISSING_PLAYERS": "Todos los jugadores de la partida deben estar en un equipo",
+    "NOT_ENOUGH_PLAYERS": "La cantidad de jugadores debe ser mayor o igual al número de equipos",
+    "INVALID_STATUS_TRANSITION": "Transición de estado inválida de \"{from}\" a \"{to}\"",
+    "INVALID_FORMATION_MODE": "Modo de formación de equipos inválido para esta operación"
 }

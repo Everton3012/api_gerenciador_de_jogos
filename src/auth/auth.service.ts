@@ -1,36 +1,57 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+﻿import {
+  ConflictException,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
-import { I18nService } from 'nestjs-i18n';
+import { JwtService } from '@nestjs/jwt';
+import type { StringValue } from 'ms';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
+import { I18nService } from 'nestjs-i18n';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
 import { UserProvider } from '../users/enums';
+import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import type { NormalizedOAuthProfile } from './helpers/oauth-config.helper';
+import type { JwtTokenPayload } from './strategies/jwt.strategy';
+
+export interface AuthTokensResponse {
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface AuthResponse extends AuthTokensResponse {
+  user: Omit<User, 'password'>;
+}
 
 @Injectable()
 export class AuthService {
   constructor(
-    private usersService: UsersService,
-    private jwtService: JwtService,
-    private configService: ConfigService,
+    private readonly usersService: UsersService,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
     private readonly i18n: I18nService,
-  ) { }
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
-  async register(registerDto: RegisterDto, lang?: string) {
-    // Verifica se email já existe
+  async register(
+    registerDto: RegisterDto,
+    lang?: string,
+  ): Promise<AuthResponse> {
     const existingUser = await this.usersService.findByEmail(registerDto.email);
     if (existingUser) {
       throw new ConflictException(
-        await this.i18n.translate('auth.EMAIL_ALREADY_EXISTS', { lang }),
+        this.i18n.translate('auth.EMAIL_ALREADY_EXISTS', { lang }),
       );
     }
 
-    // Cria usuário
     const user = await this.usersService.create(registerDto, lang);
-
-    // Gera tokens
     const tokens = await this.generateTokens(user);
 
     return {
@@ -39,132 +60,162 @@ export class AuthService {
     };
   }
 
-  async login(loginDto: LoginDto, lang?: string) {
-    try {
-      // Valida usuário
-      const user = await this.validateUser(loginDto.email, loginDto.password);
+  async login(loginDto: LoginDto, lang?: string): Promise<AuthResponse> {
+    const user = await this.validateUser(loginDto.email, loginDto.password);
 
-      if (!user) {
-        throw new UnauthorizedException(
-          await this.i18n.translate('auth.INVALID_CREDENTIALS', { lang }),
-        );
-      }
-
-      // Gera tokens
-      const tokens = await this.generateTokens(user);
-
-      return {
-        ...tokens,
-        user: this.sanitizeUser(user),
-      };
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  async validateUser(email: string, password: string): Promise<User | null> {
-
-    try {
-      const user = await this.usersService.findByEmail(email);
-
-      if (!user || !user.password) {
-        return null;
-      }
-
-      const isPasswordValid = await bcrypt.compare(password, user.password);
-      if (!isPasswordValid) {
-        return null;
-      }
-
-      return user;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  async validateOAuthUser(profile: any, provider: 'google' | 'facebook' | 'discord', lang?: string): Promise<User> {
-    const email = profile.emails?.[0]?.value || profile.email;
-
-    if (!email) {
+    if (!user) {
       throw new UnauthorizedException(
-        await this.i18n.translate('auth.EMAIL_NOT_PROVIDED', { lang }),
+        this.i18n.translate('auth.INVALID_CREDENTIALS', { lang }),
       );
     }
 
-    // Busca usuário existente
-    let user = await this.usersService.findByEmail(email);
+    if (!user.isActive) {
+      throw new UnauthorizedException(
+        this.i18n.translate('auth.ACCOUNT_DISABLED', { lang }),
+      );
+    }
 
-    if (user) {
-      // Atualiza dados do provedor se necessário
-      if (!user.provider || user.provider === UserProvider.LOCAL) {
-        // Mapeia string para enum
-        const userProvider = this.mapProviderToEnum(provider);
+    const tokens = await this.generateTokens(user);
 
-        // Atualiza apenas campos permitidos
-        await this.usersService.update(user.id, {
-          avatarUrl: profile.photos?.[0]?.value || profile.picture || profile.avatarUrl || null,
-        }, lang);
+    return {
+      ...tokens,
+      user: this.sanitizeUser(user),
+    };
+  }
 
-        // Atualiza provider e providerId manualmente
-        user.provider = userProvider;
-        user.providerId = profile.id || profile.providerId;
-        user.emailVerified = true;
-      }
-    } else {
-      // Cria novo usuário com enum correto
-      const userProvider = this.mapProviderToEnum(provider);
+  async validateUser(email: string, password: string): Promise<User | null> {
+    const user = await this.usersService.findByEmail(email);
 
-      user = await this.usersService.create({
-        name: profile.displayName || profile.name || profile.username || 'Usuário',
-        email,
-        provider: userProvider,
-        providerId: profile.id || profile.providerId,
-        avatarUrl: profile.photos?.[0]?.value || profile.picture || profile.avatarUrl || null,
-        emailVerified: true,
-      }, lang);
+    if (!user || !user.password) {
+      return null;
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return null;
     }
 
     return user;
   }
 
-  // Novo método para login OAuth genérico (Google, Facebook, Discord)
-  async validateOAuthLogin(profile: any, lang?: string): Promise<{ access_token: string; refresh_token: string; user: any }> {
-    const provider = profile.provider as 'google' | 'facebook' | 'discord';
-    let user = await this.usersService.findByEmail(profile.email);
+  async validateOAuthUser(
+    profile: NormalizedOAuthProfile,
+    lang?: string,
+  ): Promise<User> {
+    const email = profile.email?.trim().toLowerCase();
 
-    if (!user) {
-      // Criar novo usuário se não existir
-      const userProvider = this.mapProviderToEnum(provider);
-
-      user = await this.usersService.create({
-        name: profile.username || profile.displayName || profile.name || 'Usuário',
-        email: profile.email,
-        provider: userProvider,
-        providerId: profile.providerId,
-        avatarUrl: profile.avatarUrl,
-        emailVerified: true,
-        password: undefined, // OAuth users não têm senha
-      }, lang);
-    } else if (user.provider !== this.mapProviderToEnum(provider) || user.providerId !== profile.providerId) {
-      // Atualizar informações do OAuth se necessário
-      await this.usersService.update(user.id, {
-        avatarUrl: profile.avatarUrl,
-      }, lang);
-
-      user.provider = this.mapProviderToEnum(provider);
-      user.providerId = profile.providerId;
+    if (!email) {
+      throw new UnauthorizedException(
+        this.i18n.translate('auth.EMAIL_NOT_PROVIDED', { lang }),
+      );
     }
 
-    const tokens = await this.generateTokens(user);
+    const providerEnum = this.mapProviderToEnum(profile.provider);
 
-    return {
+    // 1. Tenta localizar pelo vínculo exato (provider + providerId)
+    let user = await this.usersService.findByProvider(
+      providerEnum,
+      profile.providerId,
+    );
+
+    if (user) {
+      if (!user.isActive) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.ACCOUNT_DISABLED', { lang }),
+        );
+      }
+
+      if (profile.avatarUrl && user.avatarUrl !== profile.avatarUrl) {
+        user = await this.usersService.updateOAuthInfo(user.id, {
+          avatarUrl: profile.avatarUrl,
+        });
+      }
+
+      return user;
+    }
+
+    // 2. Se não houver vínculo, busca por e-mail (exige e-mail verificado pelo provedor)
+    user = await this.usersService.findByEmail(email);
+
+    if (user) {
+      if (!user.isActive) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.ACCOUNT_DISABLED', { lang }),
+        );
+      }
+
+      if (!profile.emailVerified) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.OAUTH_EMAIL_NOT_VERIFIED', { lang }),
+        );
+      }
+
+      return this.usersService.updateOAuthInfo(user.id, {
+        provider: providerEnum,
+        providerId: profile.providerId,
+        avatarUrl: profile.avatarUrl ?? user.avatarUrl,
+        emailVerified: true,
+      });
+    }
+
+    // 3. Cria novo usuário OAuth
+    return this.usersService.create(
+      {
+        name: profile.name || 'Usuário',
+        email,
+        provider: providerEnum,
+        providerId: profile.providerId,
+        avatarUrl: profile.avatarUrl ?? undefined,
+        emailVerified: profile.emailVerified,
+      },
+      lang,
+    );
+  }
+
+  async createOAuthExchangeCode(user: User): Promise<string> {
+    const tokens = await this.generateTokens(user);
+    const code = randomUUID();
+    const payload: AuthResponse = {
       ...tokens,
       user: this.sanitizeUser(user),
     };
+
+    await this.cacheManager.set(
+      CACHE_KEYS.OAUTH_EXCHANGE_CODE(code),
+      payload,
+      CACHE_TTL_MS.OAUTH_EXCHANGE_CODE,
+    );
+
+    return code;
   }
 
-  async generateTokens(user: User) {
-    const payload = {
+  async exchangeOAuthCode(code: string, lang?: string): Promise<AuthResponse> {
+    const key = CACHE_KEYS.OAUTH_EXCHANGE_CODE(code);
+    const cached = await this.cacheManager.get<AuthResponse>(key);
+
+    if (!cached) {
+      throw new UnauthorizedException(
+        this.i18n.translate('auth.INVALID_OAUTH_CODE', { lang }),
+      );
+    }
+
+    await this.cacheManager.del(key);
+    return cached;
+  }
+
+  async generateTokens(user: User): Promise<AuthTokensResponse> {
+    const accessSecret = this.getAccessSecret();
+    const refreshSecret = this.getRefreshSecret();
+    const accessExpiresIn = this.configService.get<string>(
+      'JWT_EXPIRES_IN',
+      '15m',
+    ) as StringValue;
+    const refreshExpiresIn = this.configService.get<string>(
+      'JWT_REFRESH_EXPIRES_IN',
+      '30d',
+    ) as StringValue;
+
+    const basePayload = {
       sub: user.id,
       email: user.email,
       role: user.role,
@@ -172,14 +223,20 @@ export class AuthService {
     };
 
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync(payload, {
-        secret: this.configService.get('JWT_SECRET'),
-        expiresIn: this.configService.get('JWT_EXPIRES_IN', '7d'),
-      }),
-      this.jwtService.signAsync(payload, {
-        secret: this.configService.get('JWT_REFRESH_SECRET') || this.configService.get('JWT_SECRET'),
-        expiresIn: this.configService.get('JWT_REFRESH_EXPIRES_IN', '30d'),
-      }),
+      this.jwtService.signAsync(
+        { ...basePayload, type: 'access' as const },
+        {
+          secret: accessSecret,
+          expiresIn: accessExpiresIn,
+        },
+      ),
+      this.jwtService.signAsync(
+        { ...basePayload, type: 'refresh' as const, jti: randomUUID() },
+        {
+          secret: refreshSecret,
+          expiresIn: refreshExpiresIn,
+        },
+      ),
     ]);
 
     return {
@@ -188,34 +245,114 @@ export class AuthService {
     };
   }
 
-  async refreshToken(refreshToken: string, lang?: string) {
+  async refreshToken(
+    refreshToken: string,
+    lang?: string,
+  ): Promise<AuthTokensResponse> {
     try {
-      const payload = await this.jwtService.verifyAsync(refreshToken, {
-        secret: this.configService.get('JWT_REFRESH_SECRET') || this.configService.get('JWT_SECRET'),
-      });
+      const payload = await this.jwtService.verifyAsync<JwtTokenPayload>(
+        refreshToken,
+        { secret: this.getRefreshSecret() },
+      );
+
+      if (payload.type !== 'refresh' || !payload.jti) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.REFRESH_TOKEN_INVALID', { lang }),
+        );
+      }
+
+      const isRevoked = await this.cacheManager.get<boolean>(
+        CACHE_KEYS.REVOKED_REFRESH_JTI(payload.jti),
+      );
+      if (isRevoked) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.REFRESH_TOKEN_INVALID', { lang }),
+        );
+      }
 
       const user = await this.usersService.findOne(payload.sub, lang);
+      if (!user.isActive) {
+        throw new UnauthorizedException(
+          this.i18n.translate('auth.ACCOUNT_DISABLED', { lang }),
+        );
+      }
+
+      await this.revokeRefreshJti(payload);
       return this.generateTokens(user);
     } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
       throw new UnauthorizedException(
-        await this.i18n.translate('auth.INVALID_TOKEN', { lang }),
+        this.i18n.translate('auth.INVALID_TOKEN', { lang }),
       );
     }
   }
 
-  private sanitizeUser(user: User) {
-    const { password, ...sanitized } = user;
+  async logout(refreshToken: string): Promise<void> {
+    try {
+      const payload = await this.jwtService.verifyAsync<JwtTokenPayload>(
+        refreshToken,
+        { secret: this.getRefreshSecret() },
+      );
+
+      if (payload.type === 'refresh' && payload.jti) {
+        await this.revokeRefreshJti(payload);
+      }
+    } catch {
+      // Logout é idempotente mesmo se o token já estiver expirado ou inválido
+    }
+  }
+
+  private async revokeRefreshJti(payload: JwtTokenPayload): Promise<void> {
+    if (!payload.jti) {
+      return;
+    }
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const remainingMs = payload.exp
+      ? Math.max((payload.exp - nowSeconds) * 1000, 1000)
+      : 30 * 24 * 60 * 60 * 1000;
+
+    await this.cacheManager.set(
+      CACHE_KEYS.REVOKED_REFRESH_JTI(payload.jti),
+      true,
+      remainingMs,
+    );
+  }
+
+  private getAccessSecret(): string {
+    const secret = this.configService.get<string>('JWT_SECRET');
+    if (!secret) {
+      throw new Error('JWT_SECRET is not defined in the configuration');
+    }
+    return secret;
+  }
+
+  private getRefreshSecret(): string {
+    const refreshSecret = this.configService.get<string>('JWT_REFRESH_SECRET');
+    if (refreshSecret) {
+      return refreshSecret;
+    }
+    return `${this.getAccessSecret()}:refresh`;
+  }
+
+  private sanitizeUser(user: User): Omit<User, 'password'> {
+    const { password: _password, ...sanitized } = user;
+    void _password;
     return sanitized;
   }
 
-  // Helper method para mapear string para enum
-  private mapProviderToEnum(provider: 'google' | 'facebook' | 'discord'): UserProvider {
-    const providerMap = {
-      google: UserProvider.GOOGLE,
-      facebook: UserProvider.FACEBOOK,
-      discord: UserProvider.DISCORD,
-    };
+  private mapProviderToEnum(
+    provider: 'google' | 'facebook' | 'discord',
+  ): UserProvider {
+    const providerMap: Record<'google' | 'facebook' | 'discord', UserProvider> =
+      {
+        google: UserProvider.GOOGLE,
+        facebook: UserProvider.FACEBOOK,
+        discord: UserProvider.DISCORD,
+      };
 
-    return providerMap[provider] || UserProvider.LOCAL;
+    return providerMap[provider];
   }
 }

@@ -1,33 +1,32 @@
-// test/app.e2e-spec.ts
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
+import type { DataSource } from 'typeorm';
+import { closeTestApp, createTestApp } from './helpers/test-app.helper';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication;
+  let dataSource: DataSource;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
+  beforeAll(async () => {
+    ({ app, dataSource } = await createTestApp());
   });
 
-  afterEach(async () => {
-    if (app) {
-      await app.close();
-    }
-    // Aguardar cleanup completo
-    await new Promise(resolve => setTimeout(resolve, 500));
+  afterAll(async () => {
+    await closeTestApp(app, dataSource);
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('GET / should return API metadata', () => {
+    return request(app.getHttpServer()).get('/').expect(200).expect({
+      name: 'API Gerenciador de Jogos',
+      status: 'ok',
+      docs: '/api',
+    });
+  });
+
+  it('GET /health should report database status up', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBe('up');
+    expect(typeof res.body.uptime).toBe('number');
   });
 });

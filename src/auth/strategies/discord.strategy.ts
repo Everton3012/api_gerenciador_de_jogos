@@ -1,40 +1,49 @@
-// src/auth/strategies/discord.strategy.ts
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { Strategy, Profile } from 'passport-discord';
+import { Profile, Strategy } from 'passport-discord';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
+import type { NormalizedOAuthProfile } from '../helpers/oauth-config.helper';
+
+type DiscordProfile = Profile & {
+  verified?: boolean;
+};
 
 @Injectable()
 export class DiscordStrategy extends PassportStrategy(Strategy, 'discord') {
   constructor(
-    private configService: ConfigService,
-    private authService: AuthService,
+    configService: ConfigService,
+    private readonly authService: AuthService,
   ) {
-    const clientID = configService.get<string>('DISCORD_CLIENT_ID');
-    const clientSecret = configService.get<string>('DISCORD_CLIENT_SECRET');
-    const callbackURL = configService.get<string>('DISCORD_CALLBACK_URL');
-
-    if (!clientID || !clientSecret || !callbackURL) {
-      console.warn('Discord OAuth credentials not configured. Discord login will not work.');
-    }
-
     super({
-      clientID: clientID || '',
-      clientSecret: clientSecret || '',
-      callbackURL: callbackURL || '',
+      clientID: configService.getOrThrow<string>('DISCORD_CLIENT_ID'),
+      clientSecret: configService.getOrThrow<string>('DISCORD_CLIENT_SECRET'),
+      callbackURL: configService.getOrThrow<string>('DISCORD_CALLBACK_URL'),
       scope: ['identify', 'email'],
     });
   }
 
   async validate(
-    accessToken: string,
-    refreshToken: string,
-    profile: Profile,
-    done: (error: any, user?: any, info?: any) => void,
-  ): Promise<any> {
+    _accessToken: string,
+    _refreshToken: string,
+    profile: DiscordProfile,
+    done: (error: unknown, user?: unknown, info?: unknown) => void,
+  ): Promise<void> {
     try {
-      const user = await this.authService.validateOAuthUser(profile, 'discord');
+      const avatarUrl = profile.avatar
+        ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png`
+        : null;
+
+      const normalized: NormalizedOAuthProfile = {
+        provider: 'discord',
+        providerId: profile.id,
+        email: profile.email ?? '',
+        emailVerified: Boolean(profile.verified),
+        name: profile.username || 'Usuário',
+        avatarUrl,
+      };
+
+      const user = await this.authService.validateOAuthUser(normalized);
       done(null, user);
     } catch (error) {
       done(error, false);

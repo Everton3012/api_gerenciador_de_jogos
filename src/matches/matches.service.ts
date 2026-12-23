@@ -1,12 +1,12 @@
-// src/matches/matches.service.ts
 import {
-    Injectable,
-    NotFoundException,
-    BadRequestException,
-    Inject,
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { DataSource, In, IsNull, Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
@@ -16,319 +16,431 @@ import { User } from '../users/entities/user.entity';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { CreateTeamsManualDto } from './dto/create-teams-manual.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
-import { MatchStatus } from './enums';
+import { MatchStatus, TeamFormationMode } from './enums';
+import { UserRole } from '../users/enums';
+import { PlansService } from '../plans/plans.service';
+import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import {
+  buildPaginatedResult,
+  type PaginatedResult,
+  type PaginationQueryDto,
+} from '../common/dto/pagination-query.dto';
 
-const CACHE_TTL_MATCHES_LIST = 3 * 60; // 3 minutos em segundos
-const CACHE_TTL_MATCH_DETAIL = 3 * 60; // 3 minutos em segundos
+const ALLOWED_STATUS_TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
+  [MatchStatus.PENDING]: [
+    MatchStatus.WAITING_TEAMS,
+    MatchStatus.IN_PROGRESS,
+    MatchStatus.FINISHED,
+  ],
+  [MatchStatus.WAITING_TEAMS]: [MatchStatus.IN_PROGRESS, MatchStatus.FINISHED],
+  [MatchStatus.IN_PROGRESS]: [MatchStatus.FINISHED],
+  [MatchStatus.FINISHED]: [],
+};
 
 @Injectable()
 export class MatchesService {
-    constructor(
-        @InjectRepository(Match)
-        private matchesRepository: Repository<Match>,
-        @InjectRepository(Team)
-        private teamsRepository: Repository<Team>,
-        @InjectRepository(User)
-        private usersRepository: Repository<User>,
-        private readonly i18n: I18nService,
-        @Inject(CACHE_MANAGER) private cacheManager: Cache,
-    ) { }
+  constructor(
+    @InjectRepository(Match)
+    private readonly matchesRepository: Repository<Match>,
+    @InjectRepository(Team)
+    private readonly teamsRepository: Repository<Team>,
+    @InjectRepository(User)
+    private readonly usersRepository: Repository<User>,
+    private readonly plansService: PlansService,
+    private readonly dataSource: DataSource,
+    private readonly i18n: I18nService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
-    async create(createMatchDto: CreateMatchDto, createdById: string, lang?: string): Promise<Match> {
-        const players = await this.usersRepository.findBy({
-            id: In(createMatchDto.players),
-        });
-
-        if (players.length !== createMatchDto.players.length) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.INVALID_PLAYERS', { lang }),
-            );
-        }
-
-        const match = this.matchesRepository.create({
-            gameId: createMatchDto.gameId,
-            teamFormationMode: createMatchDto.teamFormationMode,
-            teamCount: createMatchDto.teamCount,
-            createdById,
-            players,
-            status: MatchStatus.WAITING_TEAMS,
-        });
-
-        await this.cacheManager.del('matches:all');
-
-        return this.matchesRepository.save(match);
+  async create(
+    createMatchDto: CreateMatchDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Match> {
+    if (createMatchDto.players.length < createMatchDto.teamCount) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.NOT_ENOUGH_PLAYERS', { lang }),
+      );
     }
 
-    async findAll(): Promise<Match[]> {
-        const cacheKey = 'matches:all';
-        const cachedMatches = await this.cacheManager.get<Match[]>(cacheKey);
-        
-        if (cachedMatches) {
-            return cachedMatches;
-        }
+    const uniquePlayerIds = Array.from(new Set(createMatchDto.players));
+    const players = await this.usersRepository.findBy({
+      id: In(uniquePlayerIds),
+      isActive: true,
+      deletedAt: IsNull(),
+    });
 
-        const matches = await this.matchesRepository.find({
-            relations: ['createdBy', 'players', 'teams', 'teams.players'],
-            order: { createdAt: 'DESC' },
-        });
-
-        await this.cacheManager.set(cacheKey, matches, CACHE_TTL_MATCHES_LIST);
-        return matches;
+    if (players.length !== uniquePlayerIds.length) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.INVALID_PLAYERS', { lang }),
+      );
     }
 
-    async findOne(id: string, lang?: string): Promise<Match> {
-        const cacheKey = `matches:${id}`;
-        const cachedMatch = await this.cacheManager.get<Match>(cacheKey);
-        
-        if (cachedMatch) {
-            return cachedMatch;
-        }
+    const matchesThisMonth = await this.plansService.countMatchesThisMonth(
+      currentUser.id,
+    );
+    await this.plansService.validateMatchCreation(
+      currentUser.id,
+      matchesThisMonth,
+      lang,
+    );
 
-        const match = await this.matchesRepository.findOne({
-            where: { id },
-            relations: ['createdBy', 'players', 'teams', 'teams.players'],
-        });
+    const match = this.matchesRepository.create({
+      gameId: createMatchDto.gameId,
+      teamFormationMode: createMatchDto.teamFormationMode,
+      teamCount: createMatchDto.teamCount,
+      createdById: currentUser.id,
+      players,
+      status: MatchStatus.WAITING_TEAMS,
+    });
 
-        if (!match) {
-            throw new NotFoundException(
-                await this.i18n.translate('matches.MATCH_NOT_FOUND', { lang, args: { id } }),
-            );
-        }
+    const saved = await this.matchesRepository.save(match);
+    await this.cacheManager.del(CACHE_KEYS.MATCHES_ALL);
 
-        await this.cacheManager.set(cacheKey, match, CACHE_TTL_MATCH_DETAIL);
-        return match;
+    return this.findOne(saved.id, lang);
+  }
+
+  async findAll(
+    pagination: PaginationQueryDto = {},
+  ): Promise<PaginatedResult<Match>> {
+    const page = pagination.page ?? 1;
+    const limit = pagination.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const [matches, total] = await this.matchesRepository.findAndCount({
+      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+      order: { createdAt: 'DESC' },
+      skip,
+      take: limit,
+    });
+
+    return buildPaginatedResult(matches, total, page, limit);
+  }
+
+  async findOne(id: string, lang?: string): Promise<Match> {
+    const cacheKey = CACHE_KEYS.MATCH_BY_ID(id);
+    const cachedMatch = await this.cacheManager.get<Match>(cacheKey);
+
+    if (cachedMatch) {
+      return cachedMatch;
     }
 
+    const match = await this.matchesRepository.findOne({
+      where: { id },
+      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+    });
 
-    async update(id: string, updateMatchDto: UpdateMatchDto, lang?: string): Promise<Match> {
-        const match = await this.findOne(id, lang);
-        Object.assign(match, updateMatchDto);
-        const updatedMatch = this.matchesRepository.save(match);
-
-        await this.cacheManager.del(`matches:${id}`);
-        await this.cacheManager.del('matches:all');
-
-        return updatedMatch;
+    if (!match) {
+      throw new NotFoundException(
+        this.i18n.translate('matches.MATCH_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
     }
 
-    async remove(id: string, lang?: string): Promise<void> {
-        const match = await this.findOne(id, lang);
-        await this.matchesRepository.remove(match);
+    await this.cacheManager.set(cacheKey, match, CACHE_TTL_MS.MATCH_DETAIL);
+    return match;
+  }
 
-        await this.cacheManager.del(`matches:${id}`);
-        await this.cacheManager.del('matches:all');
+  async update(
+    id: string,
+    updateMatchDto: UpdateMatchDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Match> {
+    const match = await this.matchesRepository.findOne({
+      where: { id },
+      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+    });
+
+    if (!match) {
+      throw new NotFoundException(
+        this.i18n.translate('matches.MATCH_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
     }
 
-    async createTeamsManual(
-        matchId: string,
-        createTeamsDto: CreateTeamsManualDto,
-        lang?: string,
-    ): Promise<Team[]> {
-        const match = await this.matchesRepository.findOne({
-            where: { id: matchId },
-            relations: ['players'],
-        });
+    this.assertOwnerOrAdmin(match, currentUser, lang);
 
-        if (!match) {
-            throw new NotFoundException(
-                await this.i18n.translate('matches.MATCH_NOT_FOUND', { lang, args: { id: matchId } }),
-            );
-        }
-
-        // Verificar teams via query RAW
-        const existingTeamsResult = await this.teamsRepository.query(
-            `SELECT COUNT(*) as count FROM teams WHERE "matchId" = $1`,
-            [match.id]
+    if (updateMatchDto.status && updateMatchDto.status !== match.status) {
+      const allowed = ALLOWED_STATUS_TRANSITIONS[match.status] ?? [];
+      if (!allowed.includes(updateMatchDto.status)) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.INVALID_STATUS_TRANSITION', {
+            lang,
+            args: { from: match.status, to: updateMatchDto.status },
+          }),
         );
-        const existingTeams = parseInt(existingTeamsResult[0].count);
-
-        if (existingTeams > 0) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.TEAMS_ALREADY_CREATED', { lang }),
-            );
-        }
-
-        if (match.status !== MatchStatus.WAITING_TEAMS) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.MATCH_ALREADY_STARTED', { lang }),
-            );
-        }
-
-        if (createTeamsDto.teams.length !== match.teamCount) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.INVALID_TEAM_COUNT', {
-                    lang,
-                    args: { expected: match.teamCount, received: createTeamsDto.teams.length },
-                }),
-            );
-        }
-
-        const allPlayerIds = createTeamsDto.teams.flatMap((team) => team.players);
-        const matchPlayerIds = match.players.map((p) => p.id);
-
-        const invalidPlayers = allPlayerIds.filter((id) => !matchPlayerIds.includes(id));
-        if (invalidPlayers.length > 0) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.PLAYERS_NOT_IN_MATCH', { lang }),
-            );
-        }
-
-        const uniquePlayers = new Set(allPlayerIds);
-        if (uniquePlayers.size !== allPlayerIds.length) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.DUPLICATE_PLAYERS', { lang }),
-            );
-        }
-
-        if (uniquePlayers.size !== matchPlayerIds.length) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.MISSING_PLAYERS', { lang }),
-            );
-        }
-
-        // CRIAR EQUIPES USANDO QUERY RAW
-        const teams: Team[] = [];
-        for (const teamDto of createTeamsDto.teams) {
-            // 1. Inserir team diretamente no banco
-            const insertResult = await this.teamsRepository.query(
-                `INSERT INTO teams (name, "matchId") VALUES ($1, $2) RETURNING id, name, "matchId", "createdAt"`,
-                [teamDto.name, match.id]
-            );
-            const savedTeam = insertResult[0];
-
-            // 2. Inserir relação many-to-many com players
-            for (const playerId of teamDto.players) {
-                await this.teamsRepository.query(
-                    `INSERT INTO team_players ("teamId", "userId") VALUES ($1, $2)`,
-                    [savedTeam.id, playerId]
-                );
-            }
-
-            // 3. Buscar players manualmente via query
-            const players = await this.usersRepository.query(
-                `SELECT u.* FROM users u 
-                 INNER JOIN team_players tp ON u.id = tp."userId" 
-                 WHERE tp."teamId" = $1`,
-                [savedTeam.id]
-            );
-
-            // Montar objeto Team manualmente
-            teams.push({
-                id: savedTeam.id,
-                name: savedTeam.name,
-                players: players,
-                createdAt: savedTeam.createdAt,
-            } as Team);
-        }
-
-        match.status = MatchStatus.IN_PROGRESS;
-        await this.matchesRepository.save(match);
-
-        await this.cacheManager.del(`matches:${matchId}`);
-        await this.cacheManager.del('matches:all');
-
-        return teams;
+      }
     }
 
-    // Substituir o método createTeamsRandom (linhas 192-270)
+    const updatedEntity = this.matchesRepository.create({
+      ...match,
+      ...updateMatchDto,
+    });
+    const saved = await this.matchesRepository.save(updatedEntity);
 
-    async createTeamsRandom(matchId: string, lang?: string): Promise<Team[]> {
+    await this.invalidateMatchCaches(id);
 
+    return saved;
+  }
 
-        const match = await this.matchesRepository.findOne({
-            where: { id: matchId },
-            relations: ['players'],
+  async remove(id: string, currentUser: User, lang?: string): Promise<void> {
+    const match = await this.matchesRepository.findOne({ where: { id } });
+
+    if (!match) {
+      throw new NotFoundException(
+        this.i18n.translate('matches.MATCH_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    this.assertOwnerOrAdmin(match, currentUser, lang);
+
+    await this.matchesRepository.remove(match);
+    await this.invalidateMatchCaches(id);
+  }
+
+  async createTeamsManual(
+    matchId: string,
+    createTeamsDto: CreateTeamsManualDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Team[]> {
+    const teams = await this.dataSource.transaction(async (manager) => {
+      const match = await manager.findOne(Match, {
+        where: { id: matchId },
+        relations: ['players'],
+      });
+
+      if (!match) {
+        throw new NotFoundException(
+          this.i18n.translate('matches.MATCH_NOT_FOUND', {
+            lang,
+            args: { id: matchId },
+          }),
+        );
+      }
+
+      this.assertOwnerOrAdmin(match, currentUser, lang);
+
+      if (match.teamFormationMode !== TeamFormationMode.MANUAL) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.INVALID_FORMATION_MODE', { lang }),
+        );
+      }
+
+      const existingTeamsCount = await manager.count(Team, {
+        where: { match: { id: match.id } },
+      });
+
+      if (existingTeamsCount > 0) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.TEAMS_ALREADY_CREATED', { lang }),
+        );
+      }
+
+      if (match.status !== MatchStatus.WAITING_TEAMS) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.MATCH_ALREADY_STARTED', { lang }),
+        );
+      }
+
+      if (createTeamsDto.teams.length !== match.teamCount) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.INVALID_TEAM_COUNT', {
+            lang,
+            args: {
+              expected: match.teamCount,
+              received: createTeamsDto.teams.length,
+            },
+          }),
+        );
+      }
+
+      const allPlayerIds = createTeamsDto.teams.flatMap((team) => team.players);
+      const playersById = new Map(match.players.map((p) => [p.id, p]));
+
+      const invalidPlayers = allPlayerIds.filter((id) => !playersById.has(id));
+      if (invalidPlayers.length > 0) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.PLAYERS_NOT_IN_MATCH', { lang }),
+        );
+      }
+
+      const uniquePlayers = new Set(allPlayerIds);
+      if (uniquePlayers.size !== allPlayerIds.length) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.DUPLICATE_PLAYERS', { lang }),
+        );
+      }
+
+      if (uniquePlayers.size !== playersById.size) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.MISSING_PLAYERS', { lang }),
+        );
+      }
+
+      const createdTeams: Team[] = [];
+      for (const teamDto of createTeamsDto.teams) {
+        const teamPlayers = teamDto.players
+          .map((playerId) => playersById.get(playerId))
+          .filter((player): player is User => Boolean(player));
+
+        const team = manager.create(Team, {
+          name: teamDto.name,
+          match,
+          players: teamPlayers,
         });
 
+        createdTeams.push(await manager.save(Team, team));
+      }
 
+      match.status = MatchStatus.IN_PROGRESS;
+      await manager.save(Match, match);
 
-        if (!match) {
+      return createdTeams;
+    });
 
-            throw new NotFoundException(
-                await this.i18n.translate('matches.MATCH_NOT_FOUND', { lang, args: { id: matchId } }),
-            );
-        }
+    await this.invalidateMatchCaches(matchId);
+    return teams;
+  }
 
-        const existingTeamsResult = await this.teamsRepository.query(
-            `SELECT COUNT(*) as count FROM teams WHERE "matchId" = $1`,
-            [match.id]
+  async createTeamsRandom(
+    matchId: string,
+    currentUser: User,
+    seed?: string,
+    lang?: string,
+  ): Promise<Team[]> {
+    const teams = await this.dataSource.transaction(async (manager) => {
+      const match = await manager.findOne(Match, {
+        where: { id: matchId },
+        relations: ['players'],
+      });
+
+      if (!match) {
+        throw new NotFoundException(
+          this.i18n.translate('matches.MATCH_NOT_FOUND', {
+            lang,
+            args: { id: matchId },
+          }),
         );
-        const existingTeams = parseInt(existingTeamsResult[0].count);
+      }
 
+      this.assertOwnerOrAdmin(match, currentUser, lang);
 
+      if (match.teamFormationMode !== TeamFormationMode.RANDOM) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.INVALID_FORMATION_MODE', { lang }),
+        );
+      }
 
-        if (existingTeams > 0) {
+      const existingTeamsCount = await manager.count(Team, {
+        where: { match: { id: match.id } },
+      });
 
-            throw new BadRequestException(
-                await this.i18n.translate('matches.TEAMS_ALREADY_CREATED', { lang }),
-            );
-        }
+      if (existingTeamsCount > 0) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.TEAMS_ALREADY_CREATED', { lang }),
+        );
+      }
 
-        if (match.status !== MatchStatus.WAITING_TEAMS) {
-            throw new BadRequestException(
-                await this.i18n.translate('matches.MATCH_ALREADY_STARTED', { lang }),
-            );
-        }
+      if (match.status !== MatchStatus.WAITING_TEAMS) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.MATCH_ALREADY_STARTED', { lang }),
+        );
+      }
 
+      if (match.players.length < match.teamCount) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.NOT_ENOUGH_PLAYERS', { lang }),
+        );
+      }
 
-        const shuffledPlayers = this.shuffleArray([...match.players]);
-        const playersPerTeam = Math.floor(shuffledPlayers.length / match.teamCount);
-        const teams: Team[] = [];
+      const shuffledPlayers = this.shuffleArray(match.players, seed);
 
-        for (let i = 0; i < match.teamCount; i++) {
-            const start = i * playersPerTeam;
-            const end = i === match.teamCount - 1 ? shuffledPlayers.length : start + playersPerTeam;
-            const teamPlayers = shuffledPlayers.slice(start, end);
+      // Distribuição balanceada em round-robin (ex.: 5 em 3 times -> 2, 2, 1)
+      const buckets: User[][] = Array.from(
+        { length: match.teamCount },
+        () => [],
+      );
+      shuffledPlayers.forEach((player, index) => {
+        buckets[index % match.teamCount].push(player);
+      });
 
-            // 1. Inserir team diretamente
-            const insertResult = await this.teamsRepository.query(
-                `INSERT INTO teams (name, "matchId") VALUES ($1, $2) RETURNING id, name, "matchId", "createdAt"`,
-                [`Team ${i + 1}`, match.id]
-            );
-            const savedTeam = insertResult[0];
+      const createdTeams: Team[] = [];
+      for (let i = 0; i < buckets.length; i++) {
+        const team = manager.create(Team, {
+          name: `Team ${i + 1}`,
+          match,
+          players: buckets[i],
+        });
+        createdTeams.push(await manager.save(Team, team));
+      }
 
-            // 2. Inserir players
-            for (const player of teamPlayers) {
-                await this.teamsRepository.query(
-                    `INSERT INTO team_players ("teamId", "userId") VALUES ($1, $2)`,
-                    [savedTeam.id, player.id]
-                );
-            }
+      match.status = MatchStatus.IN_PROGRESS;
+      await manager.save(Match, match);
 
-            // 3. Buscar players manualmente via query
-            const players = await this.usersRepository.query(
-                `SELECT u.* FROM users u 
-             INNER JOIN team_players tp ON u.id = tp."userId" 
-             WHERE tp."teamId" = $1`,
-                [savedTeam.id]
-            );
+      return createdTeams;
+    });
 
-            // Montar objeto Team manualmente
-            teams.push({
-                id: savedTeam.id,
-                name: savedTeam.name,
-                players: players,
-                createdAt: savedTeam.createdAt,
-            } as Team);
-        }
+    await this.invalidateMatchCaches(matchId);
+    return teams;
+  }
 
-
-
-        match.status = MatchStatus.IN_PROGRESS;
-        await this.matchesRepository.save(match);
-
-        await this.cacheManager.del(`matches:${matchId}`);
-        await this.cacheManager.del('matches:all');
-
-        return teams;
+  private assertOwnerOrAdmin(
+    match: Match,
+    currentUser: User,
+    lang?: string,
+  ): void {
+    if (
+      match.createdById !== currentUser.id &&
+      currentUser.role !== UserRole.ADMIN
+    ) {
+      throw new ForbiddenException(
+        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
+      );
     }
+  }
 
-    private shuffleArray<T>(array: T[]): T[] {
-        const shuffled = [...array];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        return shuffled;
+  private async invalidateMatchCaches(id: string): Promise<void> {
+    await Promise.all([
+      this.cacheManager.del(CACHE_KEYS.MATCH_BY_ID(id)),
+      this.cacheManager.del(CACHE_KEYS.MATCHES_ALL),
+    ]);
+  }
+
+  private shuffleArray<T>(array: T[], seed?: string): T[] {
+    const shuffled = [...array];
+    const random = seed ? this.createSeededRandom(seed) : Math.random;
+
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
+    return shuffled;
+  }
+
+  private createSeededRandom(seed: string): () => number {
+    // Hash FNV-1a 32-bit para inicializar o PRNG mulberry32
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    let state = h >>> 0;
+
+    return () => {
+      state += 0x6d2b79f5;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
 }

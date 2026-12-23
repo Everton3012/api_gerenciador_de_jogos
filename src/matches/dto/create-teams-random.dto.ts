@@ -3,11 +3,11 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
 
 export class CreateTeamsRandomDto {
-    @ApiPropertyOptional({ 
-        example: 'abc123', 
-        description: 'Seed para reproduzir resultado (opcional)' 
-    })
-    @IsOptional()
-    @IsString()
-    seed?: string;
+  @ApiPropertyOptional({
+    example: 'abc123',
+    description: 'Seed para reproduzir resultado (opcional)',
+  })
+  @IsOptional()
+  @IsString()
+  seed?: string;
 }

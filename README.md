@@ -1,207 +1,153 @@
-# 🎮 API Gerenciador de Jogos (Portfolio)
+# 🎮 API Gerenciador de Jogos
 
-API REST modular para gerenciamento de jogos e campeonatos, desenvolvida com **NestJS**, **PostgreSQL**, **TypeORM** e **autenticação JWT**, com foco em **arquitetura backend**, **boas práticas**, **organização de código** e **documentação**.
+API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos multi-modalidades**, construída com **NestJS 11**, **TypeScript**, **PostgreSQL**, **TypeORM**, **autenticação JWT + OAuth2 opcional** e documentação **Swagger**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" />
-  <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" />
-  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" />
-  <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white" />
-  <img src="https://img.shields.io/badge/Swagger-85EA2D?style=for-the-badge&logo=Swagger&logoColor=white" />
+  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
+  <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white" alt="JWT" />
+  <img src="https://img.shields.io/badge/Swagger-85EA2D?style=for-the-badge&logo=Swagger&logoColor=white" alt="Swagger" />
 </p>
 
 ---
 
-## 📋 Índice
+## 📋 Visão Geral
 
-- [Sobre o Projeto](#-sobre-o-projeto)
-- [Objetivo do Projeto](#-objetivo-do-projeto)
-- [Funcionalidades](#-funcionalidades)
-- [Funcionalidades Avançadas](#-funcionalidades-avançadas)
-- [Tecnologias](#-tecnologias)
-- [Pré-requisitos](#-pré-requisitos)
-- [Instalação](#-instalação)
-- [Configuração](#-configuração)
-- [Executando o Projeto](#-executando-o-projeto)
-- [Migrações](#-migrações)
-- [Testes](#-testes)
-- [Documentação da API](#-documentação-da-api)
-- [Estrutura do Projeto](#-estrutura-do-projeto)
-- [Variáveis de Ambiente](#-variáveis-de-ambiente)
-- [Scripts Disponíveis](#-scripts-disponíveis)
-- [Status do Projeto](#-status-do-projeto)
-- [Licença](#-licença)
+### Módulos Implementados
+- **`auth`**: registro, login local, JWT com `access_token` (15m) + `refresh_token` (30d) com **rotação e revogação**, `logout`, **OAuth2 opcional** (Google, Facebook e Discord via variáveis de ambiente) usando código temporário de troca (one-time code via `POST /auth/oauth/exchange`), e RBAC (`RolesGuard` + `@Roles()`).
+- **`users`**: perfil do usuário autenticado (`/users/me` com DTO restrito contra mass assignment), troca de senha, listagem paginada e administração de usuários/planos (exclusivo `admin`) e soft delete.
+- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação de planos, opções de upgrade, feature flags e cálculo real de uso mensal (`matchesThisMonth`).
+- **`matches`**: criação de partidas com validação de limite mensal do plano, paginação, verificação de ownership (`createdById` ou `admin`), máquina de estados (`pending` → `waiting_teams` → `in_progress` → `finished`) e formação de equipes **manual** ou **aleatória balanceada (round-robin + `seed` opcional)** dentro de transação TypeORM.
+- **`i18n`**: internacionalização em **Português (`pt-br`)**, **Inglês (`en`)** e **Espanhol (`es`)** via `Accept-Language`, `?lang=` ou `x-lang`.
+- **`health`**: metadata da API (`GET /`) e verificação real de conectividade com o banco (`GET /health`).
 
----
+### Segurança e Qualidade
+- `helmet` + CORS configurável via `CORS_ORIGIN` + rate limiting global (`@nestjs/throttler`)
+- `ValidationPipe` estrito (`whitelist`, `forbidNonWhitelisted`, `transform`) + `ParseUUIDPipe` em parâmetros UUID
+- `AllExceptionsFilter` global mapeando erros do PostgreSQL (`23505`, `22P02`, `23503`)
+- Serialização segura com `ClassSerializerInterceptor` (`@Exclude()` em `password`)
+- Cache em memória (`@nestjs/cache-manager` v3 / `cache-manager` v7) com TTL em milissegundos e invalidação cruzada pós-commit
+- `synchronize: false` com migrações TypeORM versionadas e `docker-compose.yml` com bancos isolados para dev e teste
 
-## 🎯 Sobre o Projeto
-
-API REST para gerenciamento de jogos e campeonatos, estruturada de forma modular e escalável.
-
-O projeto foi desenvolvido como um **MVP de portfólio**, priorizando clareza arquitetural, boas práticas e organização de código.
+### Roadmap (próximos módulos)
+- **`games`**: catálogo/CRUD de jogos e modalidades (FK real em `matches.gameId`)
+- **`tournaments` / `championships`**: campeonatos, inscrições, chaveamento (`knockoutMode`), placares e classificação
+- **`payments`**: assinaturas e webhooks (Mercado Pago / Stripe) integrados ao módulo `plans`
 
 ---
 
-## 🧭 Objetivo do Projeto
+## 🛠️ Pré-requisitos
 
-Demonstrar competências em desenvolvimento backend, incluindo:
-
-- Arquitetura modular com NestJS  
-- Autenticação e autorização com JWT  
-- Modelagem de entidades com TypeORM  
-- Validação de dados  
-- Migrações de banco de dados  
-- Documentação automática com Swagger  
+- **Node.js** >= 22 (ou >= 18)
+- **npm** >= 10
+- **PostgreSQL** >= 14 (ou Docker Compose)
 
 ---
 
-## 🚀 Funcionalidades
+## 🚀 Quickstart
 
-### 👤 Usuários
-- Registro e login
-- Perfil do usuário autenticado
-- Atualização de dados
-- Soft delete
-
-### 🔐 Autenticação
-- JWT
-- Guards de proteção
-- Controle de roles (`user`, `admin`)
-
-### 🎮 Jogos
-- CRUD de jogos
-- Filtros e busca
-- Associação com usuários
-
-### 🏆 Campeonatos (MVP)
-- Criação de campeonatos
-- Associação com jogos
-- Controle de status
-
----
-
-## 🔌 Funcionalidades Avançadas
-
-Funcionalidades já implementadas, porém **desativadas por padrão**:
-
-- OAuth2 (Google / Facebook)
-- Sistema de planos
-- Integração com pagamentos
-- Internacionalização (i18n)
-- Testes E2E adicionais
-
-Esses módulos demonstram a capacidade de evolução do sistema.
-
----
-
-## 🛠️ Tecnologias
-
-### Backend
-- NestJS
-- TypeScript
-- Express
-- TypeORM
-- PostgreSQL
-- JWT
-- Passport
-
-### Qualidade
-- ESLint
-- Prettier
-- class-validator
-
-### Documentação
-- Swagger
-
----
-
-## 📦 Pré-requisitos
-
-- Node.js >= 18
-- PostgreSQL >= 14
-- Git
-
----
-
-## 🔧 Instalação
-
+### 1. Instalar dependências
 ```bash
-git clone https://github.com/seu-usuario/api-gerenciador-de-jogos.git
-cd api-gerenciador-de-jogos
 npm install
 ```
 
-## ⚙️ Configuração
-O projeto utiliza variáveis de ambiente.
+### 2. Configurar variáveis de ambiente
 ```bash
-Exemplo:
-
-env
-
-DATABASE_URL=postgresql://postgres:senha@localhost:5432/api_jogos_dev
-JWT_SECRET=dev-secret
-JWT_EXPIRES_IN=7d
-PORT=3000
+cp .env.example .env
+cp .env.test.example .env.test
 ```
+> As credenciais OAuth (Google, Facebook, Discord) são **opcionais**: se não forem preenchidas, a aplicação inicia normalmente e as rotas do provedor não configurado respondem `503 Service Unavailable`.
 
-## 🚀 Executando
+### 3. Subir PostgreSQL (dev e teste isolado)
 ```bash
-
-npm run start:dev
+docker compose up -d
 ```
-API: http://localhost:3000
+- Banco de desenvolvimento: `localhost:5432` (`api_jogos_dev`)
+- Banco de testes E2E: `localhost:5433` (`api_jogos_test`)
 
-Swagger: http://localhost:3000/api
-
-## 🗄️ Migrações
+### 4. Compilar e executar migrações
 ```bash
-
+npm run build
 npm run migration:run
 ```
 
-## 🧪 Testes
+### 5. Iniciar a API
 ```bash
-npm run test
-npm run test:e2e
-npm run test:cov
+npm run start:dev
 ```
-## 📁 Estrutura do Projeto
-text
+- API: `http://localhost:3000`
+- Swagger: `http://localhost:3000/api`
+- Healthcheck: `http://localhost:3000/health`
+
+---
+
+## 🧭 Principais Endpoints
+
+| Módulo | Método | Rota | Acesso |
+|---|---|---|---|
+| Health | `GET` | `/`, `/health` | Público |
+| Auth | `POST` | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/oauth/exchange` | Público |
+| Auth | `GET` | `/auth/me` | Autenticado |
+| Auth | `GET` | `/auth/google`, `/auth/facebook`, `/auth/discord` (+ `/callback`) | Opcional (env) |
+| Users | `GET`, `PATCH` | `/users/me` | Autenticado |
+| Users | `POST` | `/users/me/change-password` | Autenticado |
+| Users | `GET` | `/users/:id` | Admin ou próprio usuário |
+| Users | `GET`, `POST`, `PATCH`, `DELETE` | `/users`, `/users/:id`, `/users/:id/plan`, `/users/:id/upgrade`, `/users/:id/downgrade` | Admin |
+| Plans | `GET` | `/plans`, `/plans/compare`, `/plans/:id` | Público |
+| Plans | `GET` | `/plans/my-plan`, `/plans/upgrade-options` | Autenticado |
+| Matches | `GET`, `POST` | `/matches`, `/matches/:id` | Autenticado |
+| Matches | `PATCH`, `DELETE`, `POST` | `/matches/:id`, `/matches/:id/teams`, `/matches/:id/teams/random` | Dono ou Admin |
+
+---
+
+## 🧪 Testes e Qualidade
+
 ```bash
+# Lint (verificação e auto-fix)
+npm run lint:check
+npm run lint
+
+# Build de produção (inclui cópia dos arquivos i18n para dist/)
+npm run build
+
+# Testes unitários (não requerem PostgreSQL)
+npm run test
+npm run test:cov
+
+# Testes E2E (requerem PostgreSQL de teste em api_jogos_test / porta 5433)
+npm run test:e2e
+```
+
+---
+
+## 📁 Estrutura do Projeto
+
+```text
 src/
-├── auth/
-├── users/
-├── games/
-├── championships/
-├── database/
-├── common/
+├── auth/            # JWT (access/refresh), OAuth2 opcional, RolesGuard, @Roles, @CurrentUser
+├── common/          # Constantes de cache, PaginationQueryDto, AllExceptionsFilter
+├── config/          # DataSource CLI do TypeORM
+├── database/        # Módulo TypeORM/PostgreSQL
+├── i18n/            # Módulo e traduções (pt-br, en, es)
+├── matches/         # Partidas, equipes, máquina de estados e sorteio balanceado
+├── migrations/      # Migrações versionadas do PostgreSQL
+├── plans/           # Planos SaaS, limites e contagem real de uso
+├── users/           # Usuários, perfil, troca de senha e RBAC
+├── app.controller.ts
 ├── app.module.ts
+├── app.service.ts
 └── main.ts
 ```
-## 📜 Scripts Disponíveis
 
-| Script      | Descrição        |
-|------------|------------------|
-| start:dev  | Desenvolvimento |
-| build      | Build            |
-| start:prod | Produção         |
-| test       | Testes           |
-| lint       | ESLint           |
+---
 
+## 📜 Convenções para Contribuidores e Agentes
 
-## 📊 Status do Projeto
+Consulte [AGENTS.md](./AGENTS.md), [GEMINI.md](./GEMINI.md), [CLAUDE.md](./CLAUDE.md) e as skills em `.agents/skills/`.
 
-| Módulo                    | Status        |
-|---------------------------|---------------|
-| Database                  | ✅ Completo   |
-| Auth                      | ✅ Completo   |
-| Users                     | ✅ Completo   |
-| Games                     | 🟡 MVP        |
-| Championships             | 🟡 MVP        |
-| Funcionalidades Avançadas | 🔒 Desativadas |
-
+---
 
 ## 📄 Licença
-Projeto desenvolvido para fins educacionais e de portfólio.
 
-<p align="center"> Desenvolvido com ❤️ usando NestJS </p> ```
+Projeto desenvolvido para fins educacionais, SaaS e de portfólio (`UNLICENSED`).

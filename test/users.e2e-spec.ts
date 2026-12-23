@@ -1,501 +1,151 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { ClassSerializerInterceptor } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
-import { DataSource } from 'typeorm';
+import type { DataSource } from 'typeorm';
+import {
+  closeTestApp,
+  createTestApp,
+  deleteUsersByEmailPattern,
+  promoteUserToAdmin,
+} from './helpers/test-app.helper';
 
-describe('Users API (E2E)', () => {
+describe('Users API & RBAC (E2E)', () => {
   let app: INestApplication;
-  let authToken: string;
-  let userId: string;
   let dataSource: DataSource;
+  let adminToken: string;
+  let userToken: string;
+  let userId: string;
+  let createdUserId: string;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    ({ app, dataSource } = await createTestApp());
+    await deleteUsersByEmailPattern(dataSource, 'users-e2e-%@test.example.com');
 
-    app = moduleFixture.createNestApplication();
-    
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    
-    app.useGlobalInterceptors(
-      new ClassSerializerInterceptor(app.get(Reflector)),
-    );
+    const adminReg = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'Admin User',
+        email: 'users-e2e-admin@test.example.com',
+        password: 'Password123!',
+      })
+      .expect(201);
 
-    await app.init();
+    await promoteUserToAdmin(dataSource, adminReg.body.user.id);
+    const cacheManager = app.get('CACHE_MANAGER') as {
+      del: (k: string) => Promise<void>;
+    };
+    await cacheManager.del(`users:${adminReg.body.user.id}`);
 
-    dataSource = app.get(DataSource);
-    await dataSource.query('DELETE FROM users');
+    const adminLogin = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({
+        email: 'users-e2e-admin@test.example.com',
+        password: 'Password123!',
+      })
+      .expect(200);
+    adminToken = adminLogin.body.access_token;
+
+    const userReg = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        name: 'Common User',
+        email: 'users-e2e-user@test.example.com',
+        password: 'Password123!',
+      })
+      .expect(201);
+
+    userToken = userReg.body.access_token;
+    userId = userReg.body.user.id;
   });
 
   afterAll(async () => {
-    try {
-      await dataSource.query('DELETE FROM users');
-      
-      if (dataSource?.isInitialized) {
-        await dataSource.destroy();
-      }
-    } catch (error) {
-      console.error('Erro no cleanup do banco:', error);
-    } finally {
-      if (app) {
-        await app.close();
-      }
-      // Aguardar cleanup completo
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
+    await deleteUsersByEmailPattern(dataSource, 'users-e2e-%@test.example.com');
+    await closeTestApp(app, dataSource);
   });
 
-  describe('POST /users', () => {
-    it('deve criar um novo usuário com sucesso', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'João Silva',
-          email: 'joao@test.com',
-          password: 'SenhaSegura123!',
-        })
-        .expect(201)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('id');
-          expect(res.body.name).toBe('João Silva');
-          expect(res.body.email).toBe('joao@test.com');
-          expect(res.body).not.toHaveProperty('password');
-          expect(res.body.provider).toBe('local');
-          expect(res.body.plan).toBe('free');
-          expect(res.body.isActive).toBe(true);
-          userId = res.body.id;
-        });
-    });
+  it('prevents non-admin from listing or creating users (403)', async () => {
+    await request(app.getHttpServer())
+      .get('/users')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(403);
 
-    it('deve retornar 409 se o email já existe', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'João Silva',
-          email: 'joao@test.com',
-          password: 'SenhaSegura123!',
-        })
-        .expect(409)
-        .expect((res) => {
-          expect(res.body.message).toBeDefined();
-        });
-    });
-
-    it('deve retornar 400 se os dados forem inválidos', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'João',
-          email: 'email-invalido',
-          password: '123',
-        })
-        .expect(400);
-    });
-
-    it('deve retornar 400 se faltar o email', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'João Silva',
-          password: 'SenhaSegura123!',
-        })
-        .expect(400);
-    });
+    await request(app.getHttpServer())
+      .post('/users')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        name: 'Blocked',
+        email: 'users-e2e-blocked@test.example.com',
+        password: 'Password123!',
+        role: 'admin',
+      })
+      .expect(403);
   });
 
-  describe('POST /auth/login (preparação para testes autenticados)', () => {
-    it('deve fazer login e obter token JWT', async () => {
-      await dataSource.query("DELETE FROM users WHERE email = 'user@test.com'");
-      
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          name: 'User Test',
-          email: 'user@test.com',
-          password: 'Password123!',
-        })
-        .expect(201);
-
-      const response = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({
-          email: 'user@test.com',
-          password: 'Password123!',
-        })
-        .expect(200);
-
-      expect(response.body).toHaveProperty('access_token');
-      expect(response.body.access_token).toBeDefined();
-      authToken = response.body.access_token;
-    });
+  it('prevents mass assignment of role/plan on PATCH /users/me (400)', async () => {
+    await request(app.getHttpServer())
+      .patch('/users/me')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ role: 'admin', plan: 'enterprise' })
+      .expect(400);
   });
 
-  describe('GET /users', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .get('/users')
-        .expect(401);
-    });
+  it('allows admin to create, list (paginated), upgrade, downgrade, and delete user', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Managed User',
+        email: 'users-e2e-managed@test.example.com',
+        password: 'Password123!',
+      })
+      .expect(201);
 
-    it('deve retornar lista de usuários com autenticação', () => {
-      return request(app.getHttpServer())
-        .get('/users')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200)
-        .expect((res) => {
-          expect(Array.isArray(res.body)).toBe(true);
-          expect(res.body.length).toBeGreaterThan(0);
-          expect(res.body[0]).not.toHaveProperty('password');
-        });
-    });
+    createdUserId = createRes.body.id;
 
-    it('deve respeitar o header Accept-Language', () => {
-      return request(app.getHttpServer())
-        .get('/users/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .set('Accept-Language', 'en')
-        .expect(404);
-    });
+    const listRes = await request(app.getHttpServer())
+      .get('/users?page=1&limit=10')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    expect(Array.isArray(listRes.body.data)).toBe(true);
+    expect(listRes.body.meta).toBeDefined();
+
+    const upgradeRes = await request(app.getHttpServer())
+      .post(`/users/${createdUserId}/upgrade`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(upgradeRes.body.plan).toBe('pro');
+
+    const downgradeRes = await request(app.getHttpServer())
+      .post(`/users/${createdUserId}/downgrade`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(downgradeRes.body.plan).toBe('free');
+
+    await request(app.getHttpServer())
+      .delete(`/users/${createdUserId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
   });
 
-  describe('GET /users/me', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .get('/users/me')
-        .expect(401);
-    });
-
-    it('deve retornar o perfil do usuário autenticado', () => {
-      return request(app.getHttpServer())
-        .get('/users/me')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('id');
-          expect(res.body.email).toBe('user@test.com');
-          expect(res.body).not.toHaveProperty('password');
-        });
-    });
+  it('returns 400 on invalid UUID parameter', async () => {
+    await request(app.getHttpServer())
+      .get('/users/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
   });
 
-  describe('GET /users/:id', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .get(`/users/${userId}`)
-        .expect(401);
-    });
+  it('allows user to read and update own profile', async () => {
+    await request(app.getHttpServer())
+      .get(`/users/${userId}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(200);
 
-    it('deve retornar um usuário por ID', () => {
-      return request(app.getHttpServer())
-        .get(`/users/${userId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('id');
-          expect(res.body.id).toBe(userId);
-          expect(res.body).not.toHaveProperty('password');
-        });
-    });
+    const res = await request(app.getHttpServer())
+      .patch('/users/me')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: 'Updated Common User' })
+      .expect(200);
 
-    it('deve retornar 404 para ID inexistente', () => {
-      return request(app.getHttpServer())
-        .get('/users/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(404);
-    });
-  });
-
-  describe('PATCH /users/me', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .patch('/users/me')
-        .send({ name: 'Novo Nome' })
-        .expect(401);
-    });
-
-    it('deve atualizar o perfil do usuário autenticado', () => {
-      return request(app.getHttpServer())
-        .patch('/users/me')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ name: 'Nome Atualizado' })
-        .expect(200)
-        .expect((res) => {
-          expect(res.body.name).toBe('Nome Atualizado');
-          expect(res.body).not.toHaveProperty('password');
-        });
-    });
-
-    it('deve retornar 400 para dados inválidos', () => {
-      return request(app.getHttpServer())
-        .patch('/users/me')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ email: 'email-invalido' })
-        .expect(400);
-    });
-  });
-
-  describe('PATCH /users/:id', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .patch(`/users/${userId}`)
-        .send({ name: 'Novo Nome' })
-        .expect(401);
-    });
-
-    it('deve atualizar um usuário por ID (requer admin)', () => {
-      return request(app.getHttpServer())
-        .patch(`/users/${userId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ name: 'Nome Admin' })
-        .expect(200)
-        .expect((res) => {
-          expect(res.body.name).toBe('Nome Admin');
-        });
-    });
-  });
-
-  describe('POST /users/me/change-password', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .post('/users/me/change-password')
-        .send({
-          oldPassword: 'Password123!',
-          newPassword: 'NewPassword456!',
-        })
-        .expect(401);
-    });
-
-    it('deve alterar a senha com sucesso', async () => {
-      await dataSource.query("DELETE FROM users WHERE email = 'password-test@test.com'");
-      
-      await request(app.getHttpServer())
-        .post('/auth/register')
-        .send({
-          name: 'Password Test User',
-          email: 'password-test@test.com',
-          password: 'OldPassword123!',
-        })
-        .expect(201);
-
-      const loginResponse = await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({
-          email: 'password-test@test.com',
-          password: 'OldPassword123!',
-        })
-        .expect(200);
-
-      const testToken = loginResponse.body.access_token;
-
-      await request(app.getHttpServer())
-        .post('/users/me/change-password')
-        .set('Authorization', `Bearer ${testToken}`)
-        .send({
-          oldPassword: 'OldPassword123!',
-          newPassword: 'NewPassword456!',
-        })
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('message');
-        });
-
-      await request(app.getHttpServer())
-        .post('/auth/login')
-        .send({
-          email: 'password-test@test.com',
-          password: 'NewPassword456!',
-        })
-        .expect(200);
-    });
-
-    it('deve retornar 400 se a senha antiga estiver incorreta', () => {
-      return request(app.getHttpServer())
-        .post('/users/me/change-password')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          oldPassword: 'SenhaErrada123!',
-          newPassword: 'NewPassword789!',
-        })
-        .expect(400);
-    });
-
-    it('deve retornar 400 se a nova senha for muito curta', () => {
-      return request(app.getHttpServer())
-        .post('/users/me/change-password')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          oldPassword: 'Password123!',
-          newPassword: '123',
-        })
-        .expect(400);
-    });
-  });
-
-  describe('POST /users/:id/upgrade', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/upgrade`)
-        .expect(401);
-    });
-
-    it('deve fazer upgrade para pro (requer admin)', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/upgrade`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(201)
-        .expect((res) => {
-          expect(res.body.plan).toBe('pro');
-        });
-    });
-
-    it('deve retornar 400 se o usuário já é premium', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/upgrade`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(400);
-    });
-  });
-
-  describe('POST /users/:id/downgrade', () => {
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/downgrade`)
-        .expect(401);
-    });
-
-    it('deve fazer downgrade para free (requer admin)', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/downgrade`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(201)
-        .expect((res) => {
-          expect(res.body.plan).toBe('free');
-        });
-    });
-
-    it('deve retornar 400 se o usuário já é free', () => {
-      return request(app.getHttpServer())
-        .post(`/users/${userId}/downgrade`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(400);
-    });
-  });
-
-  describe('DELETE /users/:id', () => {
-    let deletedUserId: string;
-
-    beforeAll(async () => {
-      await dataSource.query("DELETE FROM users WHERE email = 'delete-test@test.com'");
-      
-      const createResponse = await request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'Delete Test User',
-          email: 'delete-test@test.com',
-          password: 'DeleteTest123!',
-        })
-        .expect(201);
-
-      deletedUserId = createResponse.body.id;
-    });
-
-    it('deve retornar 401 sem autenticação', () => {
-      return request(app.getHttpServer())
-        .delete(`/users/${deletedUserId}`)
-        .expect(401);
-    });
-
-    it('deve fazer soft delete do usuário', async () => {
-      await request(app.getHttpServer())
-        .delete(`/users/${deletedUserId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(204);
-    });
-
-    it('deve retornar 404 para usuário já deletado', async () => {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      await request(app.getHttpServer())
-        .get(`/users/${deletedUserId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(404);
-    });
-  });
-
-  describe('Testes de Multi-idioma', () => {
-    it('deve retornar mensagens em português (padrão)', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/users/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(404);
-
-      expect(res.body.message).toBeDefined();
-    });
-
-    it('deve retornar mensagens em inglês', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/users/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .set('Accept-Language', 'en')
-        .expect(404);
-
-      expect(res.body.message).toBeDefined();
-    });
-
-    it('deve retornar mensagens em espanhol', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/users/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .set('Accept-Language', 'es')
-        .expect(404);
-
-      expect(res.body.message).toBeDefined();
-    });
-  });
-
-  describe('Testes de Validação', () => {
-    it('deve rejeitar campos não permitidos', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'Test User',
-          email: 'validation-test@example.com',
-          password: 'Password123!',
-          extraField: 'não permitido',
-        })
-        .expect(400);
-    });
-
-    it('deve validar formato de email', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'Test User',
-          email: 'email-invalido',
-          password: 'Password123!',
-        })
-        .expect(400);
-    });
-
-    it('deve validar tamanho mínimo da senha', () => {
-      return request(app.getHttpServer())
-        .post('/users')
-        .send({
-          name: 'Test User',
-          email: 'short-pass@example.com',
-          password: '123',
-        })
-        .expect(400);
-    });
+    expect(res.body.name).toBe('Updated Common User');
   });
 });

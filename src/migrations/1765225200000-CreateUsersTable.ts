@@ -1,24 +1,26 @@
-import { MigrationInterface, QueryRunner } from "typeorm";
+import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateUsersTable1765225200000 implements MigrationInterface {
-    name = 'CreateUsersTable1765225200000'
+  name = 'CreateUsersTable1765225200000';
 
-    public async up(queryRunner: QueryRunner): Promise<void> {
-        // Criar enums
-        await queryRunner.query(`
+  public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
+
+    // Criar enums
+    await queryRunner.query(`
             CREATE TYPE "public"."users_provider_enum" AS ENUM('local', 'google', 'facebook')
         `);
 
-        await queryRunner.query(`
+    await queryRunner.query(`
             CREATE TYPE "public"."users_role_enum" AS ENUM('user', 'admin')
         `);
 
-        await queryRunner.query(`
+    await queryRunner.query(`
             CREATE TYPE "public"."users_plan_enum" AS ENUM('free', 'premium')
         `);
 
-        // Criar tabela users
-        await queryRunner.query(`
+    // Criar tabela users
+    await queryRunner.query(`
             CREATE TABLE "users" (
                 "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
                 "name" character varying(100) NOT NULL,
@@ -39,37 +41,45 @@ export class CreateUsersTable1765225200000 implements MigrationInterface {
             )
         `);
 
-        // Criar índices
-        await queryRunner.query(`
+    // Criar índices
+    await queryRunner.query(`
             CREATE INDEX "IDX_97672ac88f789774dd47f7c8be" ON "users" ("email")
         `);
 
-        await queryRunner.query(`
+    await queryRunner.query(`
             CREATE INDEX "IDX_ae9a93b13bce1425823c8ecd07" ON "users" ("provider", "providerId")
         `);
 
-        await queryRunner.query(`
+    await queryRunner.query(`
             CREATE INDEX "IDX_409a0298fdd86a6495e23c25c6" ON "users" ("isActive")
         `);
 
-        await queryRunner.query(`
+    await queryRunner.query(`
             CREATE INDEX "IDX_4159e9a8cbcd02fbcf49ef6075" ON "users" ("plan")
         `);
-    }
+  }
 
-    public async down(queryRunner: QueryRunner): Promise<void> {
-        // Dropar índices
-        await queryRunner.query(`DROP INDEX "public"."IDX_4159e9a8cbcd02fbcf49ef6075"`);
-        await queryRunner.query(`DROP INDEX "public"."IDX_409a0298fdd86a6495e23c25c6"`);
-        await queryRunner.query(`DROP INDEX "public"."IDX_ae9a93b13bce1425823c8ecd07"`);
-        await queryRunner.query(`DROP INDEX "public"."IDX_97672ac88f789774dd47f7c8be"`);
+  public async down(queryRunner: QueryRunner): Promise<void> {
+    // Dropar índices
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_4159e9a8cbcd02fbcf49ef6075"`,
+    );
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_409a0298fdd86a6495e23c25c6"`,
+    );
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_ae9a93b13bce1425823c8ecd07"`,
+    );
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_97672ac88f789774dd47f7c8be"`,
+    );
 
-        // Dropar tabela
-        await queryRunner.query(`DROP TABLE "users"`);
+    // Dropar tabela
+    await queryRunner.query(`DROP TABLE "users"`);
 
-        // Dropar enums
-        await queryRunner.query(`DROP TYPE "public"."users_plan_enum"`);
-        await queryRunner.query(`DROP TYPE "public"."users_role_enum"`);
-        await queryRunner.query(`DROP TYPE "public"."users_provider_enum"`);
-    }
+    // Dropar enums
+    await queryRunner.query(`DROP TYPE "public"."users_plan_enum"`);
+    await queryRunner.query(`DROP TYPE "public"."users_role_enum"`);
+    await queryRunner.query(`DROP TYPE "public"."users_provider_enum"`);
+  }
 }

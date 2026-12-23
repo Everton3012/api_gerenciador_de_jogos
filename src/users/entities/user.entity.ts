@@ -1,9 +1,16 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, DeleteDateColumn, Index } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Exclude } from 'class-transformer';
-import { UserProvider, UserRole, UserPlan } from '../enums';
+import { UserPlan, UserProvider, UserRole } from '../enums';
 
 @Entity('users')
-@Index(['email'])
 @Index(['provider', 'providerId'])
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -13,7 +20,6 @@ export class User {
   name: string;
 
   @Column({ type: 'varchar', unique: true, length: 255 })
-  @Index()
   email: string;
 
   @Column({ type: 'varchar', nullable: true, select: false })
@@ -23,7 +29,7 @@ export class User {
   @Column({
     type: 'enum',
     enum: UserProvider,
-    default: UserProvider.LOCAL
+    default: UserProvider.LOCAL,
   })
   provider: UserProvider;
 
@@ -43,14 +49,14 @@ export class User {
   @Column({
     type: 'enum',
     enum: UserRole,
-    default: UserRole.USER
+    default: UserRole.USER,
   })
   role: UserRole;
 
   @Column({
     type: 'enum',
     enum: UserPlan,
-    default: UserPlan.FREE
+    default: UserPlan.FREE,
   })
   @Index()
   plan: UserPlan;

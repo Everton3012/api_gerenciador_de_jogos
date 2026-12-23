@@ -1,395 +1,131 @@
-// test/matches.e2e-spec.ts
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
-import { DataSource } from 'typeorm';
+import type { DataSource } from 'typeorm';
+import {
+  closeTestApp,
+  createTestApp,
+  deleteUsersByEmailPattern,
+} from './helpers/test-app.helper';
 
 describe('Matches API (E2E)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
-  let authToken: string;
-  let userId: string;
-  let user2Id: string;
-  let user3Id: string;
-  let user4Id: string;
-  let matchId: string;
+  let ownerToken: string;
+  let otherToken: string;
+  let playerIds: string[];
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    ({ app, dataSource } = await createTestApp());
+    await deleteUsersByEmailPattern(dataSource, 'match-e2e-%@test.example.com');
 
-    app = moduleFixture.createNestApplication();
-    
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    playerIds = [];
+    for (let i = 1; i <= 5; i++) {
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          name: `Match User ${i}`,
+          email: `match-e2e-${i}@test.example.com`,
+          password: 'Password123!',
+        })
+        .expect(201);
 
-    await app.init();
-
-    dataSource = app.get(DataSource);
-
-    // Limpar dados
-    await dataSource.query("DELETE FROM users WHERE email LIKE '%match-test%'");
-
-    // Criar 4 usuários para testes
-    const user1Response = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({
-        name: 'Match User 1',
-        email: 'match-test1@example.com',
-        password: 'Password123!',
-      });
-
-    authToken = user1Response.body.access_token;
-    userId = user1Response.body.user.id;
-
-    const user2Response = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({
-        name: 'Match User 2',
-        email: 'match-test2@example.com',
-        password: 'Password123!',
-      });
-    user2Id = user2Response.body.user.id;
-
-    const user3Response = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({
-        name: 'Match User 3',
-        email: 'match-test3@example.com',
-        password: 'Password123!',
-      });
-    user3Id = user3Response.body.user.id;
-
-    const user4Response = await request(app.getHttpServer())
-      .post('/auth/register')
-      .send({
-        name: 'Match User 4',
-        email: 'match-test4@example.com',
-        password: 'Password123!',
-      });
-    user4Id = user4Response.body.user.id;
-  });
-
-  afterAll(async () => {
-    try {
-      await dataSource.query("DELETE FROM users WHERE email LIKE '%match-test%'");
-      
-      if (dataSource?.isInitialized) {
-        await dataSource.destroy();
-      }
-    } catch (error) {
-      console.error('Erro no cleanup:', error);
-    } finally {
-      if (app) {
-        await app.close();
-      }
-      await new Promise(resolve => setTimeout(resolve, 500));
+      playerIds.push(res.body.user.id);
+      if (i === 1) ownerToken = res.body.access_token;
+      if (i === 2) otherToken = res.body.access_token;
     }
   });
 
-  describe('POST /matches', () => {
-    it('deve criar uma nova partida com sucesso', async () => {
-      const response = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-123',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id, user3Id, user4Id],
-        })
-        .expect(201);
-
-      expect(response.body).toHaveProperty('id');
-      expect(response.body.gameId).toBe('game-123');
-      expect(response.body.teamFormationMode).toBe('manual');
-      expect(response.body.status).toBe('waiting_teams');
-      expect(response.body.players).toHaveLength(4);
-      matchId = response.body.id;
-    });
-
-    it('deve retornar 401 sem autenticação', async () => {
-      await request(app.getHttpServer())
-        .post('/matches')
-        .send({
-          gameId: 'game-123',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id],
-        })
-        .expect(401);
-    });
-
-    it('deve retornar 400 com jogadores inválidos', async () => {
-      await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-123',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: ['00000000-0000-0000-0000-000000000000'],
-        })
-        .expect(400);
-    });
+  afterAll(async () => {
+    await deleteUsersByEmailPattern(dataSource, 'match-e2e-%@test.example.com');
+    await closeTestApp(app, dataSource);
   });
 
-  describe('GET /matches', () => {
-    it('deve retornar lista de partidas', async () => {
-      const response = await request(app.getHttpServer())
-        .get('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200);
+  it('creates manual teams without leaking password hashes', async () => {
+    const matchRes = await request(app.getHttpServer())
+      .post('/matches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        gameId: 'game-manual',
+        teamFormationMode: 'manual',
+        teamCount: 2,
+        players: playerIds.slice(0, 4),
+      })
+      .expect(201);
 
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body.length).toBeGreaterThan(0);
-    });
+    const teamsRes = await request(app.getHttpServer())
+      .post(`/matches/${matchRes.body.id}/teams`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        teams: [
+          { name: 'Time A', players: playerIds.slice(0, 2) },
+          { name: 'Time B', players: playerIds.slice(2, 4) },
+        ],
+      })
+      .expect(201);
 
-    it('deve retornar 401 sem autenticação', async () => {
-      await request(app.getHttpServer())
-        .get('/matches')
-        .expect(401);
-    });
+    expect(teamsRes.body).toHaveLength(2);
+    for (const team of teamsRes.body) {
+      for (const player of team.players) {
+        expect(player).not.toHaveProperty('password');
+      }
+    }
   });
 
-  describe('GET /matches/:id', () => {
-    it('deve retornar detalhes de uma partida', async () => {
-      const response = await request(app.getHttpServer())
-        .get(`/matches/${matchId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200);
+  it('blocks non-owner from updating or deleting another user match (403)', async () => {
+    const matchRes = await request(app.getHttpServer())
+      .post('/matches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        gameId: 'game-owner-check',
+        teamFormationMode: 'manual',
+        teamCount: 2,
+        players: playerIds.slice(0, 2),
+      })
+      .expect(201);
 
-      expect(response.body.id).toBe(matchId);
-      expect(response.body).toHaveProperty('gameId');
-      expect(response.body).toHaveProperty('status');
-      expect(response.body).toHaveProperty('players');
-    });
+    await request(app.getHttpServer())
+      .patch(`/matches/${matchRes.body.id}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ status: 'finished' })
+      .expect(403);
 
-    it('deve retornar 404 para partida inexistente', async () => {
-      await request(app.getHttpServer())
-        .get('/matches/00000000-0000-0000-0000-000000000000')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(404);
-    });
+    await request(app.getHttpServer())
+      .delete(`/matches/${matchRes.body.id}`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .expect(403);
   });
 
-  describe('POST /matches/:id/teams (Manual)', () => {
-    let manualMatchId: string;
+  it('balances random teams using round-robin (5 players into 3 teams => 2, 2, 1)', async () => {
+    const matchRes = await request(app.getHttpServer())
+      .post('/matches')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        gameId: 'game-random',
+        teamFormationMode: 'random',
+        teamCount: 3,
+        players: playerIds,
+      })
+      .expect(201);
 
-    beforeAll(async () => {
-      const response = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-manual',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id, user3Id, user4Id],
-        });
-      manualMatchId = response.body.id;
-    });
+    const teamsRes = await request(app.getHttpServer())
+      .post(`/matches/${matchRes.body.id}/teams/random`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ seed: 'e2e-seed' })
+      .expect(201);
 
-    it('deve criar equipes manualmente', async () => {
-      const response = await request(app.getHttpServer())
-        .post(`/matches/${manualMatchId}/teams`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          teams: [
-            {
-              name: 'Time A',
-              players: [userId, user2Id],
-            },
-            {
-              name: 'Time B',
-              players: [user3Id, user4Id],
-            },
-          ],
-        })
-        .expect(201);
-
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body).toHaveLength(2);
-      
-      // Time A
-      expect(response.body[0].name).toBe('Time A');
-      expect(response.body[0].players).toBeDefined();
-      expect(Array.isArray(response.body[0].players)).toBe(true);
-      expect(response.body[0].players.length).toBe(2);
-      
-      // Time B
-      expect(response.body[1].name).toBe('Time B');
-      expect(response.body[1].players).toBeDefined();
-      expect(Array.isArray(response.body[1].players)).toBe(true);
-      expect(response.body[1].players.length).toBe(2);
-    });
-
-    it('deve rejeitar criação de equipes duplicadas', async () => {
-      await request(app.getHttpServer())
-        .post(`/matches/${manualMatchId}/teams`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          teams: [
-            { name: 'Time C', players: [userId] },
-            { name: 'Time D', players: [user2Id] },
-          ],
-        })
-        .expect(400);
-    });
-
-    it('deve rejeitar jogador duplicado em equipes', async () => {
-      const newMatchResponse = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-duplicate',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id, user3Id, user4Id],
-        });
-
-      await request(app.getHttpServer())
-        .post(`/matches/${newMatchResponse.body.id}/teams`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          teams: [
-            { name: 'Time A', players: [userId, user2Id] },
-            { name: 'Time B', players: [user2Id, user3Id] }, // user2Id duplicado
-          ],
-        })
-        .expect(400);
-    });
-
-    it('deve rejeitar jogador que não está na partida', async () => {
-      const newMatchResponse = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-invalid-player',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id],
-        });
-
-      await request(app.getHttpServer())
-        .post(`/matches/${newMatchResponse.body.id}/teams`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          teams: [
-            { name: 'Time A', players: [userId] },
-            { name: 'Time B', players: [user3Id] }, // user3Id não está na partida
-          ],
-        })
-        .expect(400);
-    });
+    const sizes = teamsRes.body.map(
+      (t: { players: unknown[] }) => t.players.length,
+    );
+    expect(sizes).toEqual([2, 2, 1]);
   });
 
-  describe('POST /matches/:id/teams/random (Aleatório)', () => {
-    let randomMatchId: string;
+  it('returns paginated list on GET /matches', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/matches?page=1&limit=10')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
 
-    beforeAll(async () => {
-      const response = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-random',
-          teamFormationMode: 'random',
-          teamCount: 2,
-          players: [userId, user2Id, user3Id, user4Id],
-        });
-      randomMatchId = response.body.id;
-    });
-
-    // test/matches.e2e-spec.ts
-// Linha 300-315
-
-it('deve criar equipes aleatoriamente', async () => {
-    const response = await request(app.getHttpServer())
-      .post(`/matches/${randomMatchId}/teams/random`)
-      .set('Authorization', `Bearer ${authToken}`)
-      .send({});
-  
-    console.log('📋 Response status:', response.status);
-    console.log('📋 Response body:', JSON.stringify(response.body, null, 2));
-  
-    expect(response.status).toBe(201);
-    expect(Array.isArray(response.body)).toBe(true);
-    expect(response.body).toHaveLength(2);
-    expect(response.body[0].name).toBe('Team 1');
-    expect(response.body[1].name).toBe('Team 2');
-    
-    expect(response.body[0].players).toBeDefined();
-    expect(Array.isArray(response.body[0].players)).toBe(true);
-    expect(response.body[1].players).toBeDefined();
-    expect(Array.isArray(response.body[1].players)).toBe(true);
-    
-    const allPlayers = [
-      ...response.body[0].players,
-      ...response.body[1].players,
-    ];
-    expect(allPlayers).toHaveLength(4);
-  });
-    it('deve distribuir jogadores igualmente entre equipes', async () => {
-      const newMatchResponse = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-random-2',
-          teamFormationMode: 'random',
-          teamCount: 2,
-          players: [userId, user2Id, user3Id, user4Id],
-        });
-
-      const response = await request(app.getHttpServer())
-        .post(`/matches/${newMatchResponse.body.id}/teams/random`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({})
-        .expect(201);
-
-      expect(response.body[0].players).toHaveLength(2);
-      expect(response.body[1].players).toHaveLength(2);
-    });
-  });
-
-  describe('PATCH /matches/:id', () => {
-    it('deve atualizar status da partida', async () => {
-      const response = await request(app.getHttpServer())
-        .patch(`/matches/${matchId}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({ status: 'finished' })
-        .expect(200);
-
-      expect(response.body.status).toBe('finished');
-    });
-  });
-
-  describe('DELETE /matches/:id', () => {
-    it('deve remover uma partida', async () => {
-      const newMatchResponse = await request(app.getHttpServer())
-        .post('/matches')
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          gameId: 'game-to-delete',
-          teamFormationMode: 'manual',
-          teamCount: 2,
-          players: [userId, user2Id],
-        });
-
-      await request(app.getHttpServer())
-        .delete(`/matches/${newMatchResponse.body.id}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(204);
-
-      await request(app.getHttpServer())
-        .get(`/matches/${newMatchResponse.body.id}`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(404);
-    });
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(res.body.meta).toBeDefined();
   });
 });

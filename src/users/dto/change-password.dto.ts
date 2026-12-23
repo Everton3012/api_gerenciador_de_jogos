@@ -4,7 +4,7 @@ import { IsString, IsNotEmpty, MinLength } from 'class-validator';
 export class ChangePasswordDto {
   @ApiProperty({
     example: 'SenhaAntiga123!',
-    description: 'Senha atual do usuário'
+    description: 'Senha atual do usuário',
   })
   @IsString()
   @IsNotEmpty()
@@ -12,7 +12,7 @@ export class ChangePasswordDto {
 
   @ApiProperty({
     example: 'NovaSenha456!',
-    description: 'Nova senha (mínimo 6 caracteres)'
+    description: 'Nova senha (mínimo 6 caracteres)',
   })
   @IsString()
   @IsNotEmpty()

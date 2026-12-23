@@ -1,34 +1,35 @@
-// src/auth/auth.controller.ts
-import {
-  Controller,
-  Post,
+﻿import {
   Body,
+  Controller,
   Get,
-  UseGuards,
+  HttpCode,
+  HttpStatus,
+  Post,
   Req,
   Res,
-  HttpCode,
-  HttpStatus
+  UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
-  ApiTags,
+  ApiBearerAuth,
   ApiOperation,
   ApiResponse,
-  ApiBearerAuth
+  ApiTags,
 } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
+import { I18nLang, I18nService } from 'nestjs-i18n';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { OAuthExchangeDto } from './dto/oauth-exchange.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { FacebookAuthGuard } from './guards/facebook-auth.guard';
 import { DiscordAuthGuard } from './guards/discord-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
-import { ConfigService } from '@nestjs/config';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -36,18 +37,22 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
-  ) { }
+    private readonly i18n: I18nService,
+  ) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Registrar novo usuário' })
   @ApiResponse({
     status: 201,
     description: 'Usuário criado com sucesso',
-    type: AuthResponseDto
+    type: AuthResponseDto,
   })
   @ApiResponse({ status: 409, description: 'Email já existe' })
-  async register(@Body() registerDto: RegisterDto): Promise<AuthResponseDto> {
-    return this.authService.register(registerDto);
+  async register(
+    @Body() registerDto: RegisterDto,
+    @I18nLang() lang: string,
+  ): Promise<AuthResponseDto> {
+    return this.authService.register(registerDto, lang);
   }
 
   @Post('login')
@@ -56,99 +61,91 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login realizado com sucesso' })
   @ApiResponse({ status: 400, description: 'Dados inválidos' })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas' })
-  login(@Body() loginDto: LoginDto) {
-    console.log('🔍 CONTROLLER - Login DTO recebido:', loginDto);
-    return this.authService.login(loginDto);
+  login(@Body() loginDto: LoginDto, @I18nLang() lang: string) {
+    return this.authService.login(loginDto, lang);
   }
 
   @Get('google')
   @UseGuards(GoogleAuthGuard)
-  @ApiOperation({ summary: 'Iniciar login com Google' })
+  @ApiOperation({ summary: 'Iniciar login com Google (opcional via env)' })
   @ApiResponse({ status: 302, description: 'Redireciona para Google OAuth' })
-  async googleAuth(): Promise<void> {
-    // Guard redireciona para Google automaticamente
+  @ApiResponse({ status: 503, description: 'Google OAuth não configurado' })
+  googleAuth(): void {
+    // Guard redireciona automaticamente
   }
 
   @Get('google/callback')
   @UseGuards(GoogleAuthGuard)
   @ApiOperation({ summary: 'Callback do Google OAuth' })
-  @ApiResponse({ status: 302, description: 'Redireciona para frontend com tokens' })
+  @ApiResponse({
+    status: 302,
+    description: 'Redireciona para frontend com código temporário de troca',
+  })
   async googleAuthCallback(
     @Req() req: Request,
-    @Res() res: Response
+    @Res() res: Response,
   ): Promise<void> {
-    try {
-      const tokens = await this.authService.validateOAuthLogin(req.user);
-
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-
-      res.redirect(
-        `${frontendUrl}/auth/callback?access_token=${tokens.access_token}&refresh_token=${tokens.refresh_token}`
-      );
-    } catch (error) {
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-      res.redirect(`${frontendUrl}/auth/error?message=${encodeURIComponent(error.message)}`);
-    }
+    await this.handleOAuthCallback(req.user as User, res);
   }
 
   @Get('facebook')
   @UseGuards(FacebookAuthGuard)
-  @ApiOperation({ summary: 'Iniciar login com Facebook' })
+  @ApiOperation({ summary: 'Iniciar login com Facebook (opcional via env)' })
   @ApiResponse({ status: 302, description: 'Redireciona para Facebook OAuth' })
-  async facebookAuth(): Promise<void> {
-    // Guard redireciona para Facebook automaticamente
+  @ApiResponse({ status: 503, description: 'Facebook OAuth não configurado' })
+  facebookAuth(): void {
+    // Guard redireciona automaticamente
   }
 
   @Get('facebook/callback')
   @UseGuards(FacebookAuthGuard)
   @ApiOperation({ summary: 'Callback do Facebook OAuth' })
-  @ApiResponse({ status: 302, description: 'Redireciona para frontend com tokens' })
+  @ApiResponse({
+    status: 302,
+    description: 'Redireciona para frontend com código temporário de troca',
+  })
   async facebookAuthCallback(
     @Req() req: Request,
-    @Res() res: Response
+    @Res() res: Response,
   ): Promise<void> {
-    try {
-      const tokens = await this.authService.validateOAuthLogin(req.user);
-
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-
-      res.redirect(
-        `${frontendUrl}/auth/callback?access_token=${tokens.access_token}&refresh_token=${tokens.refresh_token}`
-      );
-    } catch (error) {
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-      res.redirect(`${frontendUrl}/auth/error?message=${encodeURIComponent(error.message)}`);
-    }
+    await this.handleOAuthCallback(req.user as User, res);
   }
 
   @Get('discord')
   @UseGuards(DiscordAuthGuard)
-  @ApiOperation({ summary: 'Iniciar login com Discord' })
+  @ApiOperation({ summary: 'Iniciar login com Discord (opcional via env)' })
   @ApiResponse({ status: 302, description: 'Redireciona para Discord OAuth' })
-  async discordAuth(): Promise<void> {
-    // Guard redireciona para Discord automaticamente
+  @ApiResponse({ status: 503, description: 'Discord OAuth não configurado' })
+  discordAuth(): void {
+    // Guard redireciona automaticamente
   }
 
   @Get('discord/callback')
   @UseGuards(DiscordAuthGuard)
   @ApiOperation({ summary: 'Callback do Discord OAuth' })
-  @ApiResponse({ status: 302, description: 'Redireciona para frontend com tokens' })
+  @ApiResponse({
+    status: 302,
+    description: 'Redireciona para frontend com código temporário de troca',
+  })
   async discordAuthCallback(
     @Req() req: Request,
-    @Res() res: Response
+    @Res() res: Response,
   ): Promise<void> {
-    try {
-      const tokens = await this.authService.validateOAuthLogin(req.user);
+    await this.handleOAuthCallback(req.user as User, res);
+  }
 
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-
-      res.redirect(
-        `${frontendUrl}/auth/callback?access_token=${tokens.access_token}&refresh_token=${tokens.refresh_token}`
-      );
-    } catch (error) {
-      const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001';
-      res.redirect(`${frontendUrl}/auth/error?message=${encodeURIComponent(error.message)}`);
-    }
+  @Post('oauth/exchange')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Trocar código temporário OAuth por tokens JWT',
+  })
+  @ApiResponse({ status: 200, description: 'Tokens emitidos com sucesso' })
+  @ApiResponse({ status: 401, description: 'Código inválido ou expirado' })
+  async exchangeOAuthCode(
+    @Body() dto: OAuthExchangeDto,
+    @I18nLang() lang: string,
+  ) {
+    return this.authService.exchangeOAuthCode(dto.code, lang);
   }
 
   @Get('me')
@@ -157,8 +154,9 @@ export class AuthController {
   @ApiOperation({ summary: 'Obter dados do usuário autenticado' })
   @ApiResponse({ status: 200, description: 'Dados do usuário' })
   @ApiResponse({ status: 401, description: 'Não autorizado' })
-  async getProfile(@CurrentUser() user: User) {
-    const { password, ...sanitized } = user;
+  getProfile(@CurrentUser() user: User) {
+    const { password: _password, ...sanitized } = user;
+    void _password;
     return sanitized;
   }
 
@@ -166,8 +164,43 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Renovar access token usando refresh token' })
   @ApiResponse({ status: 200, description: 'Token renovado com sucesso' })
-  @ApiResponse({ status: 401, description: 'Token inválido' })
-  async refresh(@Body() refreshTokenDto: RefreshTokenDto) {
-    return this.authService.refreshToken(refreshTokenDto.refresh_token);
+  @ApiResponse({ status: 401, description: 'Token inválido ou revogado' })
+  async refresh(
+    @Body() refreshTokenDto: RefreshTokenDto,
+    @I18nLang() lang: string,
+  ) {
+    return this.authService.refreshToken(refreshTokenDto.refresh_token, lang);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revogar refresh token (logout)' })
+  @ApiResponse({ status: 200, description: 'Logout realizado com sucesso' })
+  async logout(
+    @Body() refreshTokenDto: RefreshTokenDto,
+    @I18nLang() lang: string,
+  ) {
+    await this.authService.logout(refreshTokenDto.refresh_token);
+    return {
+      message: this.i18n.translate('auth.LOGOUT_SUCCESS', { lang }),
+    };
+  }
+
+  private async handleOAuthCallback(user: User, res: Response): Promise<void> {
+    const frontendUrl =
+      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+
+    try {
+      const code = await this.authService.createOAuthExchangeCode(user);
+      res.redirect(
+        `${frontendUrl}/auth/callback?code=${encodeURIComponent(code)}`,
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'OAuth authentication failed';
+      res.redirect(
+        `${frontendUrl}/auth/error?message=${encodeURIComponent(message)}`,
+      );
+    }
   }
 }

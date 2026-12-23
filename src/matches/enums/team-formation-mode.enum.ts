@@ -1,4 +1,4 @@
 export enum TeamFormationMode {
-    MANUAL = 'manual',
-    RANDOM = 'random',
-  }
+  MANUAL = 'manual',
+  RANDOM = 'random',
+}

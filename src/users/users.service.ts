@@ -1,7 +1,12 @@
-import { Injectable, Inject
-  ,NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
@@ -9,30 +14,37 @@ import * as bcrypt from 'bcrypt';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { UserProvider, UserPlan, UserRole } from './enums';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UserPlan, UserProvider, UserRole } from './enums';
+import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import {
+  buildPaginatedResult,
+  type PaginatedResult,
+  type PaginationQueryDto,
+} from '../common/dto/pagination-query.dto';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
-    private usersRepository: Repository<User>,
+    private readonly usersRepository: Repository<User>,
     private readonly i18n: I18nService,
-    @Inject(CACHE_MANAGER) private cacheManager: Cache,
-  ) { }
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
   async create(createUserDto: CreateUserDto, lang?: string): Promise<User> {
-    // Verifica se o email já existe
+    const email = this.normalizeEmail(createUserDto.email);
+
     const existingUser = await this.usersRepository.findOne({
-      where: { email: createUserDto.email },
+      where: { email },
     });
 
     if (existingUser) {
       throw new ConflictException(
-        await this.i18n.translate('users.EMAIL_IN_USE', { lang }),
+        this.i18n.translate('users.EMAIL_IN_USE', { lang }),
       );
     }
 
-    // Hash da senha
     let hashedPassword: string | null = null;
     if (createUserDto.password) {
       hashedPassword = await bcrypt.hash(createUserDto.password, 10);
@@ -40,35 +52,40 @@ export class UsersService {
 
     const user = this.usersRepository.create({
       ...createUserDto,
+      email,
       password: hashedPassword,
-      provider: createUserDto.provider as UserProvider,
-      role: createUserDto.role as UserRole,
-      plan: createUserDto.plan as UserPlan || UserPlan.FREE, // Default: FREE
+      provider: createUserDto.provider ?? UserProvider.LOCAL,
+      role: createUserDto.role ?? UserRole.USER,
+      plan: createUserDto.plan ?? UserPlan.FREE,
     });
 
-    return await this.usersRepository.save(user);
+    const saved = await this.usersRepository.save(user);
+    await this.cacheManager.del(CACHE_KEYS.USERS_ALL);
+
+    return saved;
   }
 
-  async findAll(): Promise<User[]> {
-    const cacheKey = 'users:all';
-    const cachedUsers = await this.cacheManager.get<User[]>(cacheKey);
-    
-    if (cachedUsers) {
-      return cachedUsers;
-    }
-    const users = await this.usersRepository.find({
-      where: { isActive: true },
+  async findAll(
+    pagination: PaginationQueryDto = {},
+  ): Promise<PaginatedResult<User>> {
+    const page = pagination.page ?? 1;
+    const limit = pagination.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const [users, total] = await this.usersRepository.findAndCount({
+      where: { isActive: true, deletedAt: IsNull() },
       order: { createdAt: 'DESC' },
+      skip,
+      take: limit,
     });
 
-    await this.cacheManager.set(cacheKey, users);
-    return users;
+    return buildPaginatedResult(users, total, page, limit);
   }
 
   async findOne(id: string, lang?: string): Promise<User> {
-    const cacheKey = `users:${id}`;
+    const cacheKey = CACHE_KEYS.USER_BY_ID(id);
     const cachedUser = await this.cacheManager.get<User>(cacheKey);
-    
+
     if (cachedUser) {
       return cachedUser;
     }
@@ -76,89 +93,176 @@ export class UsersService {
     const user = await this.usersRepository.findOne({
       where: {
         id,
-        deletedAt: IsNull()
-      }
+        deletedAt: IsNull(),
+      },
     });
 
     if (!user) {
       throw new NotFoundException(
-        await this.i18n.translate('users.USER_NOT_FOUND', {
+        this.i18n.translate('users.USER_NOT_FOUND', {
           lang,
           args: { id },
         }),
       );
     }
 
-    await this.cacheManager.set(cacheKey, user);
+    await this.cacheManager.set(cacheKey, user, CACHE_TTL_MS.USER_DETAIL);
     return user;
   }
 
   async findByEmail(email: string): Promise<User | null> {
-    return await this.usersRepository.findOne({
-      where: { email },
-      select: ['id', 'name', 'email', 'password', 'provider', 'providerId', 'role', 'plan', 'isActive', 'emailVerified']
+    return this.usersRepository.findOne({
+      where: { email: this.normalizeEmail(email), deletedAt: IsNull() },
+      select: [
+        'id',
+        'name',
+        'email',
+        'password',
+        'provider',
+        'providerId',
+        'avatarUrl',
+        'role',
+        'plan',
+        'isActive',
+        'emailVerified',
+      ],
     });
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto, lang?: string): Promise<User> {
-    const user = await this.findOne(id, lang);
-
-    if (user.provider !== UserProvider.LOCAL) {
-      if (updateUserDto['email']) {
-        throw new BadRequestException(
-          await this.i18n.translate('users.CANNOT_CHANGE_OAUTH_EMAIL', { lang }),
-        );
-      }
-    }
-
-    Object.assign(user, updateUserDto);
-    const updatedUser = await this.usersRepository.save(user);
-
-    await this.cacheManager.del(`users:${id}`);
-    await this.cacheManager.del('users:all');
-
-    return updatedUser;
+  async findByProvider(
+    provider: UserProvider,
+    providerId: string,
+  ): Promise<User | null> {
+    return this.usersRepository.findOne({
+      where: { provider, providerId, deletedAt: IsNull() },
+    });
   }
 
-  async remove(id: string, lang?: string): Promise<void> {
-    const user = await this.findOne(id, lang);
-    await this.usersRepository.softDelete(id);
+  async updateOAuthInfo(
+    id: string,
+    data: {
+      provider?: UserProvider;
+      providerId?: string | null;
+      avatarUrl?: string | null;
+      emailVerified?: boolean;
+    },
+  ): Promise<User> {
+    const user = await this.usersRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
 
-    await this.cacheManager.del(`users:${id}`);
-    await this.cacheManager.del('users:all');
-  }
-
-  async hardDelete(id: string, lang?: string): Promise<void> {
-    const user = await this.findOne(id, lang);
-    await this.usersRepository.remove(user);
-
-    await this.cacheManager.del(`users:${id}`);
-    await this.cacheManager.del('users:all');
-  }
-
-  // Atualizar plano para qualquer nível
-  async changePlan(id: string, newPlan: UserPlan, lang?: string): Promise<User> {
-    const user = await this.findOne(id, lang);
-
-    if (user.plan === newPlan) {
-      throw new BadRequestException(
-        await this.i18n.translate('users.ALREADY_ON_PLAN', {
-          lang,
-          args: { plan: newPlan }
+    if (!user) {
+      throw new NotFoundException(
+        this.i18n.translate('users.USER_NOT_FOUND', {
+          args: { id },
         }),
       );
     }
 
-    user.plan = newPlan;
-    const updatedUser = await this.usersRepository.save(user);
-
-    await this.cacheManager.del(`users:${id}`);
-    await this.cacheManager.del('users:all');
-
-    return updatedUser;
+    const updatedEntity = this.usersRepository.merge(user, data);
+    const saved = await this.usersRepository.save(updatedEntity);
+    await this.invalidateUserCaches(id);
+    return saved;
   }
 
-  // Manter métodos legados para compatibilidade
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto | UpdateProfileDto,
+    lang?: string,
+  ): Promise<User> {
+    const user = await this.usersRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+
+    if (!user) {
+      throw new NotFoundException(
+        this.i18n.translate('users.USER_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    if (updateUserDto.email && user.provider !== UserProvider.LOCAL) {
+      throw new BadRequestException(
+        this.i18n.translate('users.CANNOT_CHANGE_OAUTH_EMAIL', { lang }),
+      );
+    }
+
+    const payload: Partial<User> = { ...updateUserDto };
+    if (updateUserDto.email) {
+      payload.email = this.normalizeEmail(updateUserDto.email);
+    }
+
+    const updatedEntity = this.usersRepository.create({
+      ...user,
+      ...payload,
+    });
+    const saved = await this.usersRepository.save(updatedEntity);
+
+    await this.invalidateUserCaches(id, 'plan' in payload);
+
+    return saved;
+  }
+
+  async remove(id: string, lang?: string): Promise<void> {
+    await this.findOne(id, lang);
+    await this.usersRepository.softDelete(id);
+    await this.invalidateUserCaches(id, true);
+  }
+
+  async hardDelete(id: string, lang?: string): Promise<void> {
+    const user = await this.usersRepository.findOne({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(
+        this.i18n.translate('users.USER_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+    await this.usersRepository.remove(user);
+    await this.invalidateUserCaches(id, true);
+  }
+
+  async changePlan(
+    id: string,
+    newPlan: UserPlan,
+    lang?: string,
+  ): Promise<User> {
+    const user = await this.usersRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
+
+    if (!user) {
+      throw new NotFoundException(
+        this.i18n.translate('users.USER_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    if (user.plan === newPlan) {
+      throw new BadRequestException(
+        this.i18n.translate('users.ALREADY_ON_PLAN', {
+          lang,
+          args: { plan: newPlan },
+        }),
+      );
+    }
+
+    const updatedEntity = this.usersRepository.create({
+      ...user,
+      plan: newPlan,
+    });
+    const saved = await this.usersRepository.save(updatedEntity);
+
+    await this.invalidateUserCaches(id, true);
+
+    return saved;
+  }
+
   async upgradeToPremium(id: string, lang?: string): Promise<User> {
     return this.changePlan(id, UserPlan.PRO, lang);
   }
@@ -167,7 +271,6 @@ export class UsersService {
     return this.changePlan(id, UserPlan.FREE, lang);
   }
 
-  // Novos métodos para planos específicos
   async upgradeToBasic(id: string, lang?: string): Promise<User> {
     return this.changePlan(id, UserPlan.BASIC, lang);
   }
@@ -176,21 +279,25 @@ export class UsersService {
     return this.changePlan(id, UserPlan.PRO, lang);
   }
 
-  async upgradeToEnterprise(id: string, lang?: string): Promise<User> {
-    const user = await this.findOne(id, lang);
-
-    // Apenas admins podem definir plano Enterprise
-    if (user.role !== UserRole.ADMIN) {
+  async upgradeToEnterprise(
+    id: string,
+    actingUserRole: UserRole,
+    lang?: string,
+  ): Promise<User> {
+    if (actingUserRole !== UserRole.ADMIN) {
       throw new BadRequestException(
-        await this.i18n.translate('users.ENTERPRISE_REQUIRES_ADMIN', { lang }),
+        this.i18n.translate('users.ENTERPRISE_REQUIRES_ADMIN', { lang }),
       );
     }
 
     return this.changePlan(id, UserPlan.ENTERPRISE, lang);
   }
 
-  async validatePassword(plainPassword: string, hashedPassword: string): Promise<boolean> {
-    return await bcrypt.compare(plainPassword, hashedPassword);
+  async validatePassword(
+    plainPassword: string,
+    hashedPassword: string,
+  ): Promise<boolean> {
+    return bcrypt.compare(plainPassword, hashedPassword);
   }
 
   async changePassword(
@@ -208,7 +315,7 @@ export class UsersService {
 
     if (!user) {
       throw new NotFoundException(
-        await this.i18n.translate('users.USER_NOT_FOUND', {
+        this.i18n.translate('users.USER_NOT_FOUND', {
           lang,
           args: { id },
         }),
@@ -217,52 +324,48 @@ export class UsersService {
 
     if (!user.password) {
       throw new BadRequestException(
-        await this.i18n.translate('users.OAUTH_CANNOT_CHANGE_PASSWORD', { lang }),
+        this.i18n.translate('users.OAUTH_CANNOT_CHANGE_PASSWORD', {
+          lang,
+        }),
       );
     }
 
-    const isValidPassword = await this.validatePassword(oldPassword, user.password);
+    const isValidPassword = await this.validatePassword(
+      oldPassword,
+      user.password,
+    );
     if (!isValidPassword) {
       throw new BadRequestException(
-        await this.i18n.translate('users.WRONG_CURRENT_PASSWORD', { lang }),
+        this.i18n.translate('users.WRONG_CURRENT_PASSWORD', { lang }),
       );
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
     await this.usersRepository.save(user);
-    
-    await this.cacheManager.del(`users:${id}`);
+
+    await this.invalidateUserCaches(id);
   }
 
-  // Verificar se usuário pode executar ação baseada no plano
-  async canPerformAction(userId: string, action: string): Promise<boolean> {
-    const user = await this.findOne(userId);
+  private async invalidateUserCaches(
+    id: string,
+    includePlan = false,
+  ): Promise<void> {
+    const deletions = [
+      this.cacheManager.del(CACHE_KEYS.USER_BY_ID(id)),
+      this.cacheManager.del(CACHE_KEYS.USERS_ALL),
+    ];
 
-    // Mapeamento de permissões por plano
-    const permissions = {
-      [UserPlan.FREE]: ['basic'],
-      [UserPlan.BASIC]: ['basic', 'knockout'],
-      [UserPlan.PRO]: ['basic', 'knockout', 'advanced_stats', 'team_management'],
-      [UserPlan.ENTERPRISE]: ['basic', 'knockout', 'advanced_stats', 'team_management', 'priority_support'],
-    };
+    if (includePlan) {
+      deletions.push(
+        this.cacheManager.del(CACHE_KEYS.USER_PLAN(id)),
+        this.cacheManager.del(CACHE_KEYS.USER_UPGRADE_OPTIONS(id)),
+      );
+    }
 
-    return permissions[user.plan]?.includes(action) || false;
+    await Promise.all(deletions);
   }
 
-  // Obter limites do plano do usuário
-  async getUserLimits(userId: string): Promise<{
-    maxMatchesPerMonth: number | null;
-    maxTournamentsPerMonth: number | null;
-  }> {
-    const user = await this.findOne(userId);
-
-    const limits = {
-      [UserPlan.FREE]: { maxMatchesPerMonth: 10, maxTournamentsPerMonth: 1 },
-      [UserPlan.BASIC]: { maxMatchesPerMonth: 50, maxTournamentsPerMonth: 5 },
-      [UserPlan.PRO]: { maxMatchesPerMonth: null, maxTournamentsPerMonth: null },
-      [UserPlan.ENTERPRISE]: { maxMatchesPerMonth: null, maxTournamentsPerMonth: null },
-    };
-
-    return limits[user.plan];
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
   }
 }

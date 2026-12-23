@@ -1,91 +1,70 @@
-// test/user-permissions.e2e-spec.ts
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
-import { DataSource } from 'typeorm';
+import type { DataSource } from 'typeorm';
+import { PlansService } from '../src/plans/plans.service';
 import { UsersService } from '../src/users/users.service';
+import {
+  closeTestApp,
+  createTestApp,
+  deleteUsersByEmailPattern,
+} from './helpers/test-app.helper';
 
-describe('User Permissions (E2E)', () => {
+describe('User Permissions via PlansService (E2E)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let usersService: UsersService;
+  let plansService: PlansService;
   let userId: string;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
-    await app.init();
-
-    dataSource = app.get(DataSource);
+    ({ app, dataSource } = await createTestApp());
     usersService = app.get(UsersService);
+    plansService = app.get(PlansService);
+    await deleteUsersByEmailPattern(
+      dataSource,
+      'permissions-e2e-%@test.example.com',
+    );
 
-    await dataSource.query("DELETE FROM users WHERE email = 'permissions@test.com'");
-
-    const registerResponse = await request(app.getHttpServer())
+    const registerRes = await request(app.getHttpServer())
       .post('/auth/register')
       .send({
         name: 'Permissions User',
-        email: 'permissions@test.com',
+        email: 'permissions-e2e-user@test.example.com',
         password: 'Password123!',
-      });
+      })
+      .expect(201);
 
-    userId = registerResponse.body.user.id;
+    userId = registerRes.body.user.id;
   });
 
   afterAll(async () => {
-    try {
-      await dataSource.query("DELETE FROM users WHERE email = 'permissions@test.com'");
-      if (dataSource?.isInitialized) await dataSource.destroy();
-    } catch (error) {
-      console.error('Erro no cleanup:', error);
-    } finally {
-      if (app) await app.close();
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
+    await deleteUsersByEmailPattern(
+      dataSource,
+      'permissions-e2e-%@test.example.com',
+    );
+    await closeTestApp(app, dataSource);
   });
 
-  describe('Validação de Permissões por Plano', () => {
-    it('deve verificar se usuário Free pode executar ação básica', async () => {
-      const canPerform = await usersService.canPerformAction(userId, 'basic');
-      expect(canPerform).toBe(true);
-    });
+  it('denies knockoutMode for Free plan and allows it after upgrade to Pro', async () => {
+    expect(await plansService.checkFeatureAccess(userId, 'knockoutMode')).toBe(
+      false,
+    );
 
-    it('deve negar ação knockout para usuário Free', async () => {
-      const canPerform = await usersService.canPerformAction(userId, 'knockout');
-      expect(canPerform).toBe(false);
-    });
+    const freeLimits = await plansService.getPlanLimits(userId);
+    expect(freeLimits.features.maxMatchesPerMonth).toBe(10);
+    expect(freeLimits.features.maxTournamentsPerMonth).toBe(1);
 
-    it('deve retornar limites corretos para plano Free', async () => {
-      const limits = await usersService.getUserLimits(userId);
-      expect(limits.maxMatchesPerMonth).toBe(10);
-      expect(limits.maxTournamentsPerMonth).toBe(1);
-    });
-  });
+    await usersService.upgradeToPro(userId);
 
-  describe('Plano Pro - Permissões Expandidas', () => {
-    beforeAll(async () => {
-      await usersService.upgradeToPro(userId);
-    });
+    expect(await plansService.checkFeatureAccess(userId, 'knockoutMode')).toBe(
+      true,
+    );
+    expect(await plansService.checkFeatureAccess(userId, 'advancedStats')).toBe(
+      true,
+    );
 
-    it('deve permitir knockout mode no plano Pro', async () => {
-      const canPerform = await usersService.canPerformAction(userId, 'knockout');
-      expect(canPerform).toBe(true);
-    });
-
-    it('deve permitir stats avançadas no plano Pro', async () => {
-      const canPerform = await usersService.canPerformAction(userId, 'advanced_stats');
-      expect(canPerform).toBe(true);
-    });
-
-    it('deve retornar limites ilimitados para plano Pro', async () => {
-      const limits = await usersService.getUserLimits(userId);
-      expect(limits.maxMatchesPerMonth).toBeNull();
-      expect(limits.maxTournamentsPerMonth).toBeNull();
-    });
+    const proLimits = await plansService.getPlanLimits(userId);
+    expect(proLimits.features.maxMatchesPerMonth).toBeNull();
+    expect(proLimits.features.maxTournamentsPerMonth).toBeNull();
   });
 });

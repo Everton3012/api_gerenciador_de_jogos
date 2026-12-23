@@ -1,270 +1,330 @@
-// src/plans/plans.service.ts
-import { Injectable, NotFoundException, ForbiddenException, Inject } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, MoreThanOrEqual, Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
 import { Plan } from './entities/plan.entity';
 import { User } from '../users/entities/user.entity';
+import { Match } from '../matches/entities/match.entity';
 import { UserPlan } from '../users/enums';
+import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 
-const CACHE_TTL_PLANS_LIST = 365 * 24 * 60 * 60; // 1 ano em segundos
-const CACHE_TTL_PLAN_DETAIL = 365 * 24 * 60 * 60; // 1 ano em segundos
-const CACHE_TTL_USER_PLAN = 30 * 24 * 60 * 60; // 30 dias em segundos
-const CACHE_TTL_PLANS_COMPARISON = 365 * 24 * 60 * 60; // 1 ano em segundos
-const CACHE_TTL_UPGRADE_OPTIONS = 7 * 24 * 60 * 60; // 7 dias em segundos
+export interface PlanComparisonItem {
+  id: string;
+  name: string;
+  price: number;
+  features: Plan['features'];
+  recommended: boolean;
+}
 
 @Injectable()
 export class PlansService {
-    constructor(
-        @InjectRepository(Plan)
-        private plansRepository: Repository<Plan>,
-        @InjectRepository(User)
-        private usersRepository: Repository<User>,
-        private readonly i18n: I18nService,
-        @Inject(CACHE_MANAGER) private cacheManager: Cache,
-    ) { }
+  constructor(
+    @InjectRepository(Plan)
+    private readonly plansRepository: Repository<Plan>,
+    @InjectRepository(User)
+    private readonly usersRepository: Repository<User>,
+    @InjectRepository(Match)
+    private readonly matchesRepository: Repository<Match>,
+    private readonly i18n: I18nService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
 
-    async findAll(): Promise<Plan[]> {
-        const cacheKey = 'plans:all';
-        const cachedPlans = await this.cacheManager.get<Plan[]>(cacheKey);
-        if (cachedPlans) {
-            return cachedPlans;
-        }
-
-        const plans = await this.plansRepository.find({
-            where: { isActive: true },
-            order: { price: 'ASC' },
-        });
-
-        await this.cacheManager.set(cacheKey, plans, CACHE_TTL_PLANS_LIST);
-        return plans;
-    }
-    async findOne(id: string, lang?: string): Promise<Plan> {
-        const cacheKey = `plans:${id}`;
-        const cachedPlan = await this.cacheManager.get<Plan>(cacheKey);
-
-        if (cachedPlan) {
-            return cachedPlan;
-        }
-
-        const plan = await this.plansRepository.findOne({
-            where: { id, isActive: true },
-        });
-
-        if (!plan) {
-            throw new NotFoundException(
-                await this.i18n.translate('plans.PLAN_NOT_FOUND', {
-                    lang,
-                    args: { id },
-                }),
-            );
-        }
-
-        await this.cacheManager.set(cacheKey, plan, CACHE_TTL_PLAN_DETAIL);
-        return plan;
+  async findAll(): Promise<Plan[]> {
+    const cachedPlans = await this.cacheManager.get<Plan[]>(
+      CACHE_KEYS.PLANS_ALL,
+    );
+    if (cachedPlans) {
+      return cachedPlans;
     }
 
-    async getUserPlan(userId: string, lang?: string): Promise<Plan> {
-        const cacheKey = `user-plan:${userId}`;
-        const cachedPlan = await this.cacheManager.get<Plan>(cacheKey);
+    const plans = await this.plansRepository.find({
+      where: { isActive: true },
+      order: { price: 'ASC' },
+    });
 
-        if (cachedPlan) {
-            return cachedPlan;
-        }
+    await this.cacheManager.set(
+      CACHE_KEYS.PLANS_ALL,
+      plans,
+      CACHE_TTL_MS.PLANS_CATALOG,
+    );
+    return plans;
+  }
 
-        const user = await this.usersRepository.findOne({
-            where: { id: userId },
-            select: ['id', 'plan'],
-        });
+  async findOne(id: string, lang?: string): Promise<Plan> {
+    const cacheKey = CACHE_KEYS.PLAN_BY_ID(id);
+    const cachedPlan = await this.cacheManager.get<Plan>(cacheKey);
 
-        if (!user) {
-            throw new NotFoundException(
-                await this.i18n.translate('users.USER_NOT_FOUND', {
-                    lang,
-                    args: { id: userId },
-                }),
-            );
-        }
-
-        const plan = await this.findOne(user.plan, lang);
-        await this.cacheManager.set(cacheKey, plan, CACHE_TTL_USER_PLAN);
-        return plan;
+    if (cachedPlan) {
+      return cachedPlan;
     }
 
-    async canCreateMatch(userId: string, currentMatchesThisMonth: number, lang?: string): Promise<boolean> {
-        const userPlan = await this.getUserPlan(userId, lang);
-        const { maxMatchesPerMonth } = userPlan.features;
+    const plan = await this.plansRepository.findOne({
+      where: { id, isActive: true },
+    });
 
-        // null significa ilimitado
-        if (maxMatchesPerMonth === null) {
-            return true;
-        }
-
-        return currentMatchesThisMonth < maxMatchesPerMonth;
+    if (!plan) {
+      throw new NotFoundException(
+        this.i18n.translate('plans.PLAN_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
     }
 
-    async canCreateTournament(userId: string, currentTournamentsThisMonth: number, lang?: string): Promise<boolean> {
-        const userPlan = await this.getUserPlan(userId, lang);
-        const { maxTournamentsPerMonth } = userPlan.features;
+    await this.cacheManager.set(cacheKey, plan, CACHE_TTL_MS.PLANS_CATALOG);
+    return plan;
+  }
 
-        // null significa ilimitado
-        if (maxTournamentsPerMonth === null) {
-            return true;
-        }
+  async getUserPlan(userId: string, lang?: string): Promise<Plan> {
+    const cacheKey = CACHE_KEYS.USER_PLAN(userId);
+    const cachedPlan = await this.cacheManager.get<Plan>(cacheKey);
 
-        return currentTournamentsThisMonth < maxTournamentsPerMonth;
+    if (cachedPlan) {
+      return cachedPlan;
     }
 
-    async checkFeatureAccess(userId: string, feature: string, lang?: string): Promise<boolean> {
-        const userPlan = await this.getUserPlan(userId, lang);
+    const user = await this.usersRepository.findOne({
+      where: { id: userId, deletedAt: IsNull() },
+      select: ['id', 'plan'],
+    });
 
-        const featureMap = {
-            advancedStats: userPlan.features.advancedStats,
-            knockoutMode: userPlan.features.knockoutMode,
-            teamManagement: userPlan.features.teamManagement,
-            prioritySupport: userPlan.features.prioritySupport,
-        };
-
-        return featureMap[feature] || false;
+    if (!user) {
+      throw new NotFoundException(
+        this.i18n.translate('users.USER_NOT_FOUND', {
+          lang,
+          args: { id: userId },
+        }),
+      );
     }
 
-    async validateMatchCreation(userId: string, currentMatchesThisMonth: number, lang?: string): Promise<void> {
-        const canCreate = await this.canCreateMatch(userId, currentMatchesThisMonth, lang);
+    const plan = await this.findOne(user.plan, lang);
+    await this.cacheManager.set(cacheKey, plan, CACHE_TTL_MS.USER_PLAN);
+    return plan;
+  }
 
-        if (!canCreate) {
-            const userPlan = await this.getUserPlan(userId, lang);
-            throw new ForbiddenException(
-                await this.i18n.translate('plans.MATCH_LIMIT_REACHED', {
-                    lang,
-                    args: {
-                        limit: userPlan.features.maxMatchesPerMonth,
-                        plan: userPlan.name,
-                    },
-                }),
-            );
-        }
+  async canCreateMatch(
+    userId: string,
+    currentMatchesThisMonth: number,
+    lang?: string,
+  ): Promise<boolean> {
+    const userPlan = await this.getUserPlan(userId, lang);
+    const { maxMatchesPerMonth } = userPlan.features;
+
+    if (maxMatchesPerMonth === null) {
+      return true;
     }
 
-    async validateTournamentCreation(userId: string, currentTournamentsThisMonth: number, lang?: string): Promise<void> {
-        const canCreate = await this.canCreateTournament(userId, currentTournamentsThisMonth, lang);
+    return currentMatchesThisMonth < maxMatchesPerMonth;
+  }
 
-        if (!canCreate) {
-            const userPlan = await this.getUserPlan(userId, lang);
-            throw new ForbiddenException(
-                await this.i18n.translate('plans.TOURNAMENT_LIMIT_REACHED', {
-                    lang,
-                    args: {
-                        limit: userPlan.features.maxTournamentsPerMonth,
-                        plan: userPlan.name,
-                    },
-                }),
-            );
-        }
+  async canCreateTournament(
+    userId: string,
+    currentTournamentsThisMonth: number,
+    lang?: string,
+  ): Promise<boolean> {
+    const userPlan = await this.getUserPlan(userId, lang);
+    const { maxTournamentsPerMonth } = userPlan.features;
+
+    if (maxTournamentsPerMonth === null) {
+      return true;
     }
 
-    async validateFeatureAccess(userId: string, feature: string, lang?: string): Promise<void> {
-        const hasAccess = await this.checkFeatureAccess(userId, feature, lang);
+    return currentTournamentsThisMonth < maxTournamentsPerMonth;
+  }
 
-        if (!hasAccess) {
-            const userPlan = await this.getUserPlan(userId, lang);
-            throw new ForbiddenException(
-                await this.i18n.translate('plans.FEATURE_NOT_AVAILABLE', {
-                    lang,
-                    args: {
-                        feature,
-                        plan: userPlan.name,
-                    },
-                }),
-            );
-        }
-    }
+  async checkFeatureAccess(
+    userId: string,
+    feature: keyof Pick<
+      Plan['features'],
+      'advancedStats' | 'knockoutMode' | 'teamManagement' | 'prioritySupport'
+    >,
+    lang?: string,
+  ): Promise<boolean> {
+    const userPlan = await this.getUserPlan(userId, lang);
+    return Boolean(userPlan.features[feature]);
+  }
 
-    async getPlanLimits(userId: string, lang?: string): Promise<{
-        plan: string;
-        price: number;
-        features: {
-            maxMatchesPerMonth: number | null;
-            maxTournamentsPerMonth: number | null;
-            advancedStats: boolean;
-            knockoutMode: boolean;
-            teamManagement: boolean;
-            prioritySupport: boolean;
-        };
-        usage?: {
-            matchesThisMonth?: number;
-            tournamentsThisMonth?: number;
-        };
-    }> {
-        const userPlan = await this.getUserPlan(userId, lang);
+  async validateMatchCreation(
+    userId: string,
+    currentMatchesThisMonth: number,
+    lang?: string,
+  ): Promise<void> {
+    const canCreate = await this.canCreateMatch(
+      userId,
+      currentMatchesThisMonth,
+      lang,
+    );
 
-        return {
+    if (!canCreate) {
+      const userPlan = await this.getUserPlan(userId, lang);
+      throw new ForbiddenException(
+        this.i18n.translate('plans.MATCH_LIMIT_REACHED', {
+          lang,
+          args: {
+            limit: userPlan.features.maxMatchesPerMonth,
             plan: userPlan.name,
-            price: userPlan.price,
-            features: userPlan.features,
-            usage: {
-                matchesThisMonth: 0, // TODO: Buscar do banco quando implementar
-                tournamentsThisMonth: 0, // TODO: Buscar do banco quando implementar
-            },
-        };
+          },
+        }),
+      );
+    }
+  }
+
+  async validateTournamentCreation(
+    userId: string,
+    currentTournamentsThisMonth: number,
+    lang?: string,
+  ): Promise<void> {
+    const canCreate = await this.canCreateTournament(
+      userId,
+      currentTournamentsThisMonth,
+      lang,
+    );
+
+    if (!canCreate) {
+      const userPlan = await this.getUserPlan(userId, lang);
+      throw new ForbiddenException(
+        this.i18n.translate('plans.TOURNAMENT_LIMIT_REACHED', {
+          lang,
+          args: {
+            limit: userPlan.features.maxTournamentsPerMonth,
+            plan: userPlan.name,
+          },
+        }),
+      );
+    }
+  }
+
+  async validateFeatureAccess(
+    userId: string,
+    feature: keyof Pick<
+      Plan['features'],
+      'advancedStats' | 'knockoutMode' | 'teamManagement' | 'prioritySupport'
+    >,
+    lang?: string,
+  ): Promise<void> {
+    const hasAccess = await this.checkFeatureAccess(userId, feature, lang);
+
+    if (!hasAccess) {
+      const userPlan = await this.getUserPlan(userId, lang);
+      throw new ForbiddenException(
+        this.i18n.translate('plans.FEATURE_NOT_AVAILABLE', {
+          lang,
+          args: {
+            feature,
+            plan: userPlan.name,
+          },
+        }),
+      );
+    }
+  }
+
+  async countMatchesThisMonth(userId: string): Promise<number> {
+    const now = new Date();
+    const startOfMonthUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
+    );
+
+    return this.matchesRepository.count({
+      where: {
+        createdById: userId,
+        createdAt: MoreThanOrEqual(startOfMonthUtc),
+      },
+    });
+  }
+
+  async getPlanLimits(
+    userId: string,
+    lang?: string,
+  ): Promise<{
+    plan: string;
+    price: number;
+    features: Plan['features'];
+    usage: {
+      matchesThisMonth: number;
+      tournamentsThisMonth: number;
+    };
+  }> {
+    const [userPlan, matchesThisMonth] = await Promise.all([
+      this.getUserPlan(userId, lang),
+      this.countMatchesThisMonth(userId),
+    ]);
+
+    return {
+      plan: userPlan.name,
+      price: userPlan.price,
+      features: userPlan.features,
+      usage: {
+        matchesThisMonth,
+        tournamentsThisMonth: 0,
+      },
+    };
+  }
+
+  async comparePlans(): Promise<PlanComparisonItem[]> {
+    const cachedComparison = await this.cacheManager.get<PlanComparisonItem[]>(
+      CACHE_KEYS.PLANS_COMPARE,
+    );
+
+    if (cachedComparison) {
+      return cachedComparison;
     }
 
-    async comparePlans(): Promise<Array<{
-        id: string;
-        name: string;
-        price: number;
-        features: any;
-        recommended?: boolean;
-    }>> {
-        const cacheKey = 'plans:compare';
-        const cachedComparison = await this.cacheManager.get<any[]>(cacheKey);
+    const plans = await this.findAll();
 
-        if (cachedComparison) {
-            return cachedComparison;
-        }
+    const comparison: PlanComparisonItem[] = plans.map((plan) => ({
+      id: plan.id,
+      name: plan.name,
+      price: plan.price,
+      features: plan.features,
+      recommended: plan.id === String(UserPlan.PRO),
+    }));
 
-        const plans = await this.findAll();
+    await this.cacheManager.set(
+      CACHE_KEYS.PLANS_COMPARE,
+      comparison,
+      CACHE_TTL_MS.PLANS_CATALOG,
+    );
+    return comparison;
+  }
 
-        const comparison = plans.map((plan) => ({
-            id: plan.id,
-            name: plan.name,
-            price: plan.price,
-            features: plan.features,
-            recommended: plan.id === UserPlan.PRO,
-        }));
+  async getUpgradeOptions(userId: string, lang?: string): Promise<Plan[]> {
+    const cacheKey = CACHE_KEYS.USER_UPGRADE_OPTIONS(userId);
+    const cachedOptions = await this.cacheManager.get<Plan[]>(cacheKey);
 
-        await this.cacheManager.set(cacheKey, comparison, CACHE_TTL_PLANS_COMPARISON);
-        return comparison;
+    if (cachedOptions) {
+      return cachedOptions;
     }
 
-    async getUpgradeOptions(userId: string, lang?: string): Promise<Plan[]> {
-        const cacheKey = `user-upgrade-options:${userId}`;
-        const cachedOptions = await this.cacheManager.get<Plan[]>(cacheKey);
+    const [currentPlan, allPlans] = await Promise.all([
+      this.getUserPlan(userId, lang),
+      this.findAll(),
+    ]);
 
-        if (cachedOptions) {
-            return cachedOptions;
-        }
+    const planOrder: Record<string, number> = {
+      [UserPlan.FREE]: 0,
+      [UserPlan.BASIC]: 1,
+      [UserPlan.PRO]: 2,
+      [UserPlan.ENTERPRISE]: 3,
+    };
 
-        const currentPlan = await this.getUserPlan(userId, lang);
-        const allPlans = await this.findAll();
+    const currentPlanOrder = planOrder[currentPlan.id] ?? 0;
 
-        const planOrder = {
-            [UserPlan.FREE]: 0,
-            [UserPlan.BASIC]: 1,
-            [UserPlan.PRO]: 2,
-            [UserPlan.ENTERPRISE]: 3,
-        };
+    const upgradeOptions = allPlans.filter(
+      (plan) => (planOrder[plan.id] ?? 0) > currentPlanOrder,
+    );
 
-        const currentPlanOrder = planOrder[currentPlan.id];
-
-        // Retornar planos superiores ao atual
-        const upgradeOptions = allPlans.filter(plan => {
-            const planOrderValue = planOrder[plan.id];
-            return planOrderValue > currentPlanOrder;
-        });
-
-        await this.cacheManager.set(cacheKey, upgradeOptions, CACHE_TTL_UPGRADE_OPTIONS);
-        return upgradeOptions;
-    }
+    await this.cacheManager.set(
+      cacheKey,
+      upgradeOptions,
+      CACHE_TTL_MS.USER_UPGRADE_OPTIONS,
+    );
+    return upgradeOptions;
+  }
 }
