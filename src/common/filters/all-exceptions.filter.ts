@@ -46,8 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       }
     } else if (exception instanceof QueryFailedError) {
       const driverError = exception.driverError as
-        | PostgresDriverError
-        | undefined;
+        PostgresDriverError | undefined;
       const mapped = this.mapPostgresError(driverError?.code);
       status = mapped.status;
       message = mapped.message;

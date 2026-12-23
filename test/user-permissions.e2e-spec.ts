@@ -3,6 +3,7 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { PlansService } from '../src/plans/plans.service';
 import { UsersService } from '../src/users/users.service';
+import { UserPlan } from '../src/users/enums';
 import {
   closeTestApp,
   createTestApp,
@@ -54,7 +55,7 @@ describe('User Permissions via PlansService (E2E)', () => {
     expect(freeLimits.features.maxMatchesPerMonth).toBe(10);
     expect(freeLimits.features.maxTournamentsPerMonth).toBe(1);
 
-    await usersService.upgradeToPro(userId);
+    await usersService.changePlan(userId, UserPlan.PRO);
 
     expect(await plansService.checkFeatureAccess(userId, 'knockoutMode')).toBe(
       true,

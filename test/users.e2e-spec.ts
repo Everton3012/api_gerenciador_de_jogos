@@ -110,14 +110,16 @@ describe('Users API & RBAC (E2E)', () => {
     expect(listRes.body.meta).toBeDefined();
 
     const upgradeRes = await request(app.getHttpServer())
-      .post(`/users/${createdUserId}/upgrade`)
+      .patch(`/users/${createdUserId}/plan`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ plan: 'pro' })
       .expect(200);
     expect(upgradeRes.body.plan).toBe('pro');
 
     const downgradeRes = await request(app.getHttpServer())
-      .post(`/users/${createdUserId}/downgrade`)
+      .patch(`/users/${createdUserId}/plan`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ plan: 'free' })
       .expect(200);
     expect(downgradeRes.body.plan).toBe('free');
 

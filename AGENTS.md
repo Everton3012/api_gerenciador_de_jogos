@@ -4,7 +4,7 @@ Fonte canônica de regras, arquitetura e convenções da **API Gerenciador de Jo
 
 ## 1. Visão e Escopo do Projeto
 
-API REST SaaS modular para gerenciamento de jogos, partidas e campeonatos multi-modalidades, construída com **NestJS 11**, **TypeScript**, **PostgreSQL**, **TypeORM 0.3**, **Express 5** e **Swagger**.
+API REST SaaS modular para gerenciamento de jogos, partidas e campeonatos multi-modalidades, construída com **NestJS 12**, **TypeScript**, **PostgreSQL**, **TypeORM 0.3**, **Express 5** e **Swagger**.
 
 ### Módulos implementados
 - `src/auth/` — Autenticação local (JWT access/refresh com rotação e revogação), OAuth2 opcional (Google, Facebook, Discord) via variáveis de ambiente com código temporário de troca (one-time code), `RolesGuard` e `@Roles()`.

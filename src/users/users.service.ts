@@ -263,22 +263,6 @@ export class UsersService {
     return saved;
   }
 
-  async upgradeToPremium(id: string, lang?: string): Promise<User> {
-    return this.changePlan(id, UserPlan.PRO, lang);
-  }
-
-  async downgradeToFree(id: string, lang?: string): Promise<User> {
-    return this.changePlan(id, UserPlan.FREE, lang);
-  }
-
-  async upgradeToBasic(id: string, lang?: string): Promise<User> {
-    return this.changePlan(id, UserPlan.BASIC, lang);
-  }
-
-  async upgradeToPro(id: string, lang?: string): Promise<User> {
-    return this.changePlan(id, UserPlan.PRO, lang);
-  }
-
   async upgradeToEnterprise(
     id: string,
     actingUserRole: UserRole,

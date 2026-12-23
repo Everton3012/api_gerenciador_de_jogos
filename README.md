@@ -1,6 +1,6 @@
 # 🎮 API Gerenciador de Jogos
 
-API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos multi-modalidades**, construída com **NestJS 11**, **TypeScript**, **PostgreSQL**, **TypeORM**, **autenticação JWT + OAuth2 opcional** e documentação **Swagger**.
+API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos multi-modalidades**, construída com **NestJS 12**, **TypeScript**, **PostgreSQL**, **TypeORM**, **autenticação JWT + OAuth2 opcional** e documentação **Swagger**.
 
 <p align="center">
   <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
@@ -39,7 +39,7 @@ API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos mult
 
 ## 🛠️ Pré-requisitos
 
-- **Node.js** >= 22 (ou >= 18)
+- **Node.js** >= 24.9 (LTS 24 ou 26)
 - **npm** >= 10
 - **PostgreSQL** >= 14 (ou Docker Compose)
 
@@ -93,7 +93,7 @@ npm run start:dev
 | Users | `GET`, `PATCH` | `/users/me` | Autenticado |
 | Users | `POST` | `/users/me/change-password` | Autenticado |
 | Users | `GET` | `/users/:id` | Admin ou próprio usuário |
-| Users | `GET`, `POST`, `PATCH`, `DELETE` | `/users`, `/users/:id`, `/users/:id/plan`, `/users/:id/upgrade`, `/users/:id/downgrade` | Admin |
+| Users | `GET`, `POST`, `PATCH`, `DELETE` | `/users`, `/users/:id`, `/users/:id/plan` | Admin |
 | Plans | `GET` | `/plans`, `/plans/compare`, `/plans/:id` | Público |
 | Plans | `GET` | `/plans/my-plan`, `/plans/upgrade-options` | Autenticado |
 | Matches | `GET`, `POST` | `/matches`, `/matches/:id` | Autenticado |

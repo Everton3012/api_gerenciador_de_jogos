@@ -176,38 +176,6 @@ export class UsersController {
     };
   }
 
-  @Post(':id/upgrade')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Fazer upgrade para Pro (Admin)' })
-  @ApiResponse({ status: 200, description: 'Upgrade realizado com sucesso' })
-  @ApiResponse({ status: 400, description: 'Usuário já está no plano Pro' })
-  @ApiResponse({ status: 403, description: 'Sem permissão' })
-  @ApiResponse({ status: 404, description: 'Usuário não encontrado' })
-  upgradeToPremium(
-    @Param('id', ParseUUIDPipe) id: string,
-    @I18nLang() lang: string,
-  ) {
-    return this.usersService.upgradeToPremium(id, lang);
-  }
-
-  @Post(':id/downgrade')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Fazer downgrade para Free (Admin)' })
-  @ApiResponse({ status: 200, description: 'Downgrade realizado com sucesso' })
-  @ApiResponse({ status: 400, description: 'Usuário já está no plano Free' })
-  @ApiResponse({ status: 403, description: 'Sem permissão' })
-  @ApiResponse({ status: 404, description: 'Usuário não encontrado' })
-  downgradeToFree(
-    @Param('id', ParseUUIDPipe) id: string,
-    @I18nLang() lang: string,
-  ) {
-    return this.usersService.downgradeToFree(id, lang);
-  }
-
   @Patch(':id/plan')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)

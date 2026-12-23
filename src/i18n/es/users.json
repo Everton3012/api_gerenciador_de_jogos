@@ -3,8 +3,6 @@
   "USER_NOT_FOUND": "Usuario con ID {id} no encontrado",
   "CANNOT_CHANGE_OAUTH_EMAIL": "No se puede cambiar el correo electrónico del usuario OAuth",
   "ALREADY_ON_PLAN": "El usuario ya está en el plan {plan}",
-  "ALREADY_PREMIUM": "El usuario ya tiene plan premium",
-  "ALREADY_FREE": "El usuario ya tiene plan gratuito",
   "OAUTH_CANNOT_CHANGE_PASSWORD": "El usuario OAuth no puede cambiar la contraseña",
   "WRONG_CURRENT_PASSWORD": "La contraseña actual es incorrecta",
   "ENTERPRISE_REQUIRES_ADMIN": "Solo los administradores pueden establecer el plan Enterprise",

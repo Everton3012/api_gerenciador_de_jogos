@@ -81,8 +81,9 @@ describe('Plans Validation (E2E)', () => {
 
   it('invalidates plan cache after admin upgrades user to Pro', async () => {
     await request(app.getHttpServer())
-      .post(`/users/${userId}/upgrade`)
+      .patch(`/users/${userId}/plan`)
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ plan: 'pro' })
       .expect(200);
 
     expect(await plansService.canCreateMatch(userId, 1000)).toBe(true);
