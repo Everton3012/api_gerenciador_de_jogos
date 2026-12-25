@@ -65,7 +65,12 @@ async function bootstrap() {
     .addTag('auth', 'Autenticação local (JWT + refresh) e OAuth2 opcional')
     .addTag('users', 'Gerenciamento de usuários e perfil')
     .addTag('plans', 'Planos SaaS, limites e comparação')
-    .addTag('matches', 'Partidas e formação de equipes')
+    .addTag('games', 'Catálogo e regras de jogos e modalidades')
+    .addTag('matches', 'Partidas, formação de equipes e placares')
+    .addTag(
+      'tournaments',
+      'Campeonatos (pontos corridos e mata-mata), inscrições e classificação',
+    )
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

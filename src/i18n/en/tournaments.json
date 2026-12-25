@@ -1,0 +1,15 @@
+{
+  "TOURNAMENT_NOT_FOUND": "Tournament {id} not found",
+  "PARTICIPANT_NOT_FOUND": "Participant {id} not found in this tournament",
+  "PARTICIPANT_ALREADY_REGISTERED": "Participant is already registered in this tournament",
+  "REGISTRATION_CLOSED": "Registration is not open for this tournament",
+  "TOURNAMENT_FULL": "Tournament has reached its maximum number of participants",
+  "NOT_ENOUGH_PARTICIPANTS": "At least 2 participants are required to start the tournament",
+  "CANNOT_START_TOURNAMENT": "Tournament cannot be started in its current status",
+  "CANNOT_MODIFY_PARTICIPANTS": "Participants cannot be modified after the tournament has started",
+  "MATCH_NOT_FOUND": "Tournament match {id} not found",
+  "MATCH_ALREADY_FINISHED": "This tournament match is already finished",
+  "KNOCKOUT_DRAW_NOT_ALLOWED": "Draws are not allowed in knockout tournaments",
+  "DRAW_NOT_ALLOWED": "Draws are not allowed for this game",
+  "INVALID_STATUS_TRANSITION": "Invalid status transition from \"{from}\" to \"{to}\""
+}

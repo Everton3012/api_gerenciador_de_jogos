@@ -1,0 +1,15 @@
+{
+  "TOURNAMENT_NOT_FOUND": "Campeonato {id} não encontrado",
+  "PARTICIPANT_NOT_FOUND": "Participante {id} não encontrado neste campeonato",
+  "PARTICIPANT_ALREADY_REGISTERED": "Participante já inscrito neste campeonato",
+  "REGISTRATION_CLOSED": "As inscrições deste campeonato não estão abertas",
+  "TOURNAMENT_FULL": "O campeonato atingiu o limite máximo de participantes",
+  "NOT_ENOUGH_PARTICIPANTS": "São necessários pelo menos 2 participantes para iniciar o campeonato",
+  "CANNOT_START_TOURNAMENT": "O campeonato não pode ser iniciado no status atual",
+  "CANNOT_MODIFY_PARTICIPANTS": "Não é possível alterar participantes após o início do campeonato",
+  "MATCH_NOT_FOUND": "Confronto {id} não encontrado neste campeonato",
+  "MATCH_ALREADY_FINISHED": "Este confronto já foi finalizado",
+  "KNOCKOUT_DRAW_NOT_ALLOWED": "Empates não são permitidos em campeonatos de mata-mata",
+  "DRAW_NOT_ALLOWED": "Empates não são permitidos para este jogo",
+  "INVALID_STATUS_TRANSITION": "Transição de status inválida de \"{from}\" para \"{to}\""
+}

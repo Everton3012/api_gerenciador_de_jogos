@@ -1,0 +1,6 @@
+{
+  "GAME_NOT_FOUND": "Juego {id} no encontrado",
+  "GAME_SLUG_IN_USE": "Ya existe un juego con el slug \"{slug}\"",
+  "INVALID_PLAYER_RANGE": "maxPlayers debe ser mayor o igual a minPlayers",
+  "INVALID_TEAM_RANGE": "maxTeams debe ser mayor o igual a minTeams"
+}

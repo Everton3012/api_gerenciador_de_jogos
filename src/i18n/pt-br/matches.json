@@ -9,5 +9,10 @@
     "MISSING_PLAYERS": "Todos os jogadores da partida devem estar em uma equipe",
     "NOT_ENOUGH_PLAYERS": "A quantidade de jogadores deve ser maior ou igual ao número de equipes",
     "INVALID_STATUS_TRANSITION": "Transição de status inválida de \"{from}\" para \"{to}\"",
-    "INVALID_FORMATION_MODE": "Modo de formação de equipes inválido para esta operação"
+    "INVALID_FORMATION_MODE": "Modo de formação de equipes inválido para esta operação",
+    "INVALID_TEAM_COUNT_FOR_GAME": "Número de equipes deve estar entre {min} e {max} para o jogo {game}",
+    "INVALID_PLAYER_COUNT_FOR_GAME": "Número de jogadores deve estar entre {min} e {max} para o jogo {game}",
+    "MATCH_NOT_IN_PROGRESS": "A partida precisa estar em andamento para registrar o resultado",
+    "INVALID_RESULT_SCORES": "Informe a pontuação exata para todas as equipes da partida sem duplicidade",
+    "DRAW_NOT_ALLOWED": "Empates não são permitidos para o jogo {game}"
 }

@@ -20,6 +20,9 @@ export class Team {
   @Column({ type: 'varchar', length: 100 })
   name: string;
 
+  @Column({ type: 'int', nullable: true })
+  score: number | null;
+
   @ManyToOne(() => Match, (match) => match.teams, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'matchId' })
   match: Match;

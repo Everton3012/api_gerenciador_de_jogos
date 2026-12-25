@@ -1,0 +1,15 @@
+{
+  "TOURNAMENT_NOT_FOUND": "Torneo {id} no encontrado",
+  "PARTICIPANT_NOT_FOUND": "Participante {id} no encontrado en este torneo",
+  "PARTICIPANT_ALREADY_REGISTERED": "El participante ya está inscrito en este torneo",
+  "REGISTRATION_CLOSED": "Las inscripciones de este torneo no están abiertas",
+  "TOURNAMENT_FULL": "El torneo ha alcanzado el número máximo de participantes",
+  "NOT_ENOUGH_PARTICIPANTS": "Se requieren al menos 2 participantes para iniciar el torneo",
+  "CANNOT_START_TOURNAMENT": "El torneo no puede iniciarse en su estado actual",
+  "CANNOT_MODIFY_PARTICIPANTS": "No se pueden modificar los participantes después de iniciado el torneo",
+  "MATCH_NOT_FOUND": "Partido de torneo {id} no encontrado",
+  "MATCH_ALREADY_FINISHED": "Este partido del torneo ya finalizó",
+  "KNOCKOUT_DRAW_NOT_ALLOWED": "No se permiten empates en torneos de eliminación directa",
+  "DRAW_NOT_ALLOWED": "No se permiten empates para este juego",
+  "INVALID_STATUS_TRANSITION": "Transición de estado inválida de \"{from}\" a \"{to}\""
+}

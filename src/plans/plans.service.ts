@@ -12,6 +12,7 @@ import { I18nService } from 'nestjs-i18n';
 import { Plan } from './entities/plan.entity';
 import { User } from '../users/entities/user.entity';
 import { Match } from '../matches/entities/match.entity';
+import { Tournament } from '../tournaments/entities/tournament.entity';
 import { UserPlan } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 
@@ -32,6 +33,8 @@ export class PlansService {
     private readonly usersRepository: Repository<User>,
     @InjectRepository(Match)
     private readonly matchesRepository: Repository<Match>,
+    @InjectRepository(Tournament)
+    private readonly tournamentsRepository: Repository<Tournament>,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {}
@@ -226,10 +229,7 @@ export class PlansService {
   }
 
   async countMatchesThisMonth(userId: string): Promise<number> {
-    const now = new Date();
-    const startOfMonthUtc = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
-    );
+    const startOfMonthUtc = this.getStartOfCurrentMonthUtc();
 
     return this.matchesRepository.count({
       where: {
@@ -237,6 +237,24 @@ export class PlansService {
         createdAt: MoreThanOrEqual(startOfMonthUtc),
       },
     });
+  }
+
+  async countTournamentsThisMonth(userId: string): Promise<number> {
+    const startOfMonthUtc = this.getStartOfCurrentMonthUtc();
+
+    return this.tournamentsRepository.count({
+      where: {
+        createdById: userId,
+        createdAt: MoreThanOrEqual(startOfMonthUtc),
+      },
+    });
+  }
+
+  private getStartOfCurrentMonthUtc(): Date {
+    const now = new Date();
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0),
+    );
   }
 
   async getPlanLimits(
@@ -251,10 +269,12 @@ export class PlansService {
       tournamentsThisMonth: number;
     };
   }> {
-    const [userPlan, matchesThisMonth] = await Promise.all([
-      this.getUserPlan(userId, lang),
-      this.countMatchesThisMonth(userId),
-    ]);
+    const [userPlan, matchesThisMonth, tournamentsThisMonth] =
+      await Promise.all([
+        this.getUserPlan(userId, lang),
+        this.countMatchesThisMonth(userId),
+        this.countTournamentsThisMonth(userId),
+      ]);
 
     return {
       plan: userPlan.name,
@@ -262,7 +282,7 @@ export class PlansService {
       features: userPlan.features,
       usage: {
         matchesThisMonth,
-        tournamentsThisMonth: 0,
+        tournamentsThisMonth,
       },
     };
   }

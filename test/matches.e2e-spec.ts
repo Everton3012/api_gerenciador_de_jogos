@@ -13,6 +13,7 @@ describe('Matches API (E2E)', () => {
   let ownerToken: string;
   let otherToken: string;
   let playerIds: string[];
+  let gameId: string;
 
   beforeAll(async () => {
     ({ app, dataSource } = await createTestApp());
@@ -33,19 +34,38 @@ describe('Matches API (E2E)', () => {
       if (i === 1) ownerToken = res.body.access_token;
       if (i === 2) otherToken = res.body.access_token;
     }
+
+    const gameRes = await request(app.getHttpServer())
+      .post('/games')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        name: 'Custom Match Game E2E',
+        category: 'other',
+        scoringType: 'points',
+        minPlayers: 2,
+        maxPlayers: 10,
+        minTeams: 2,
+        maxTeams: 4,
+        allowDraw: true,
+      })
+      .expect(201);
+    gameId = gameRes.body.id;
   });
 
   afterAll(async () => {
     await deleteUsersByEmailPattern(dataSource, 'match-e2e-%@test.example.com');
+    if (gameId) {
+      await dataSource.query('DELETE FROM games WHERE id = $1', [gameId]);
+    }
     await closeTestApp(app, dataSource);
   });
 
-  it('creates manual teams without leaking password hashes', async () => {
+  it('creates manual teams and records match result without leaking password hashes', async () => {
     const matchRes = await request(app.getHttpServer())
       .post('/matches')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        gameId: 'game-manual',
+        gameId,
         teamFormationMode: 'manual',
         teamCount: 2,
         players: playerIds.slice(0, 4),
@@ -69,6 +89,20 @@ describe('Matches API (E2E)', () => {
         expect(player).not.toHaveProperty('password');
       }
     }
+
+    const resultRes = await request(app.getHttpServer())
+      .post(`/matches/${matchRes.body.id}/result`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        scores: [
+          { teamId: teamsRes.body[0].id, score: 5 },
+          { teamId: teamsRes.body[1].id, score: 2 },
+        ],
+      })
+      .expect(200);
+
+    expect(resultRes.body.status).toBe('finished');
+    expect(resultRes.body.winnerTeamId).toBe(teamsRes.body[0].id);
   });
 
   it('blocks non-owner from updating or deleting another user match (403)', async () => {
@@ -76,7 +110,7 @@ describe('Matches API (E2E)', () => {
       .post('/matches')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        gameId: 'game-owner-check',
+        gameId,
         teamFormationMode: 'manual',
         teamCount: 2,
         players: playerIds.slice(0, 2),
@@ -100,7 +134,7 @@ describe('Matches API (E2E)', () => {
       .post('/matches')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({
-        gameId: 'game-random',
+        gameId,
         teamFormationMode: 'random',
         teamCount: 3,
         players: playerIds,

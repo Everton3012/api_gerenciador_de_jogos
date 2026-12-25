@@ -4,8 +4,6 @@ import {
   IsArray,
   IsEnum,
   IsInt,
-  IsNotEmpty,
-  IsString,
   IsUUID,
   Max,
   Min,
@@ -14,9 +12,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import { TeamFormationMode } from '../enums';
 
 export class CreateMatchDto {
-  @ApiProperty({ example: 'game-valorant-01', description: 'ID do jogo' })
-  @IsString()
-  @IsNotEmpty()
+  @ApiProperty({
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: 'UUID do jogo cadastrado em /games',
+  })
+  @IsUUID('4')
   gameId: string;
 
   @ApiProperty({

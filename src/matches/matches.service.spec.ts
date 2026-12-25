@@ -7,8 +7,10 @@ import type { Match } from './entities/match.entity';
 import type { Team } from './entities/team.entity';
 import type { User } from '../users/entities/user.entity';
 import type { PlansService } from '../plans/plans.service';
+import type { GamesService } from '../games/games.service';
 import { MatchStatus, TeamFormationMode } from './enums';
 import { UserPlan, UserProvider, UserRole } from '../users/enums';
+import { GameCategory, ScoringType } from '../games/enums';
 
 function makeUser(id: string, role: UserRole = UserRole.USER): User {
   return {
@@ -43,6 +45,7 @@ describe('MatchesService', () => {
     countMatchesThisMonth: jest.Mock;
     validateMatchCreation: jest.Mock;
   };
+  let gamesService: { findOne: jest.Mock };
   let manager: {
     findOne: jest.Mock;
     count: jest.Mock;
@@ -56,6 +59,18 @@ describe('MatchesService', () => {
   const owner = makeUser('u1');
   const otherUser = makeUser('u2');
   const admin = makeUser('admin', UserRole.ADMIN);
+
+  const defaultGame = {
+    id: 'game-uuid-1',
+    name: 'Futebol Society',
+    category: GameCategory.SPORT,
+    scoringType: ScoringType.GOALS,
+    minPlayers: 2,
+    maxPlayers: 10,
+    minTeams: 2,
+    maxTeams: 4,
+    allowDraw: true,
+  };
 
   beforeEach(() => {
     matchesRepo = {
@@ -72,6 +87,9 @@ describe('MatchesService', () => {
     plansService = {
       countMatchesThisMonth: jest.fn().mockResolvedValue(0),
       validateMatchCreation: jest.fn().mockResolvedValue(undefined),
+    };
+    gamesService = {
+      findOne: jest.fn().mockResolvedValue(defaultGame),
     };
     manager = {
       findOne: jest.fn(),
@@ -98,6 +116,7 @@ describe('MatchesService', () => {
       teamsRepo as unknown as Repository<Team>,
       usersRepo as unknown as Repository<User>,
       plansService as unknown as PlansService,
+      gamesService as unknown as GamesService,
       dataSource as unknown as DataSource,
       i18n as unknown as I18nService,
       cacheManager as unknown as Cache,
@@ -108,9 +127,43 @@ describe('MatchesService', () => {
     await expect(
       service.create(
         {
-          gameId: 'cs2',
+          gameId: defaultGame.id,
           teamFormationMode: TeamFormationMode.RANDOM,
           teamCount: 3,
+          players: ['u1', 'u2'],
+        },
+        owner,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects match creation violating game min/max player or team rules', async () => {
+    gamesService.findOne.mockResolvedValue({
+      ...defaultGame,
+      minPlayers: 4,
+      maxPlayers: 6,
+      minTeams: 2,
+      maxTeams: 2,
+    });
+
+    await expect(
+      service.create(
+        {
+          gameId: defaultGame.id,
+          teamFormationMode: TeamFormationMode.MANUAL,
+          teamCount: 3,
+          players: ['u1', 'u2', 'u3', 'u4'],
+        },
+        owner,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.create(
+        {
+          gameId: defaultGame.id,
+          teamFormationMode: TeamFormationMode.MANUAL,
+          teamCount: 2,
           players: ['u1', 'u2'],
         },
         owner,
@@ -128,7 +181,7 @@ describe('MatchesService', () => {
     await expect(
       service.create(
         {
-          gameId: 'cs2',
+          gameId: defaultGame.id,
           teamFormationMode: TeamFormationMode.MANUAL,
           teamCount: 2,
           players: ['u1', 'u2'],
@@ -208,7 +261,6 @@ describe('MatchesService', () => {
     const teams = await service.createTeamsRandom('m2', owner, 'fixed-seed');
     expect(teams.map((t) => t.players.length)).toEqual([2, 2, 1]);
 
-    // Mesma seed deve gerar a mesma distribuição
     manager.findOne.mockResolvedValue({
       id: 'm2',
       createdById: owner.id,
@@ -225,6 +277,59 @@ describe('MatchesService', () => {
     expect(teamsAgain.map((t) => t.players.map((p) => p.id))).toEqual(
       teams.map((t) => t.players.map((p) => p.id)),
     );
+  });
+
+  it('records match result winner and enforces game allowDraw rule', async () => {
+    const teamA = { id: 'team-a', name: 'Time A', score: null, players: [] };
+    const teamB = { id: 'team-b', name: 'Time B', score: null, players: [] };
+
+    const match = {
+      id: 'm-res',
+      createdById: owner.id,
+      status: MatchStatus.IN_PROGRESS,
+      game: { ...defaultGame, allowDraw: false },
+      teams: [teamA, teamB],
+      winnerTeamId: null,
+      isDraw: false,
+      finishedAt: null,
+    };
+
+    manager.findOne.mockResolvedValue(match);
+
+    await expect(
+      service.recordResult(
+        'm-res',
+        {
+          scores: [
+            { teamId: 'team-a', score: 2 },
+            { teamId: 'team-b', score: 2 },
+          ],
+        },
+        owner,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    matchesRepo.findOne.mockResolvedValue({
+      ...match,
+      status: MatchStatus.FINISHED,
+      winnerTeamId: 'team-a',
+    });
+
+    const result = await service.recordResult(
+      'm-res',
+      {
+        scores: [
+          { teamId: 'team-a', score: 3 },
+          { teamId: 'team-b', score: 1 },
+        ],
+      },
+      owner,
+    );
+
+    expect(match.winnerTeamId).toBe('team-a');
+    expect(match.isDraw).toBe(false);
+    expect(match.status).toBe(MatchStatus.FINISHED);
+    expect(result.winnerTeamId).toBe('team-a');
   });
 
   it('rejects createTeamsRandom when mode is manual', async () => {

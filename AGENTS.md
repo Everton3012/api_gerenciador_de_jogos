@@ -9,16 +9,16 @@ API REST SaaS modular para gerenciamento de jogos, partidas e campeonatos multi-
 ### Módulos implementados
 - `src/auth/` — Autenticação local (JWT access/refresh com rotação e revogação), OAuth2 opcional (Google, Facebook, Discord) via variáveis de ambiente com código temporário de troca (one-time code), `RolesGuard` e `@Roles()`.
 - `src/users/` — Gestão de usuários, perfil (`/users/me`), troca de senha, soft delete, paginação e administração de planos/roles.
-- `src/plans/` — Catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), limites mensais, feature flags e cálculo real de uso (`matchesThisMonth`).
-- `src/matches/` — Criação de partidas com validação de limite de plano, máquina de estados, ownership (`createdById` ou `admin`) e formação de equipes manual/aleatória (transacional e determinística com `seed`).
+- `src/plans/` — Catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), limites mensais, feature flags e cálculo real de uso (`matchesThisMonth` e `tournamentsThisMonth`).
+- `src/games/` — Catálogo/CRUD de jogos e modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação, limites de jogadores/equipes, `allowDraw`, regras customizadas em `jsonb` e seed inicial.
+- `src/matches/` — Criação de partidas com FK real para `games`, validação pelas regras do jogo e limite de plano, máquina de estados, ownership (`createdById` ou `admin`), formação de equipes manual/aleatória (transacional e determinística com `seed`) e registro de placar/resultado (`POST /matches/:id/result`).
+- `src/tournaments/` — Campeonatos (`league` round-robin e `knockout` com bye e avanço automático), validação de `maxTournamentsPerMonth` e `knockoutMode`, inscrições, registro de placares e classificação em tempo real (`/standings`).
 - `src/i18n/` — Traduções em `pt-br`, `en` e `es` (`nestjs-i18n`).
 - `src/database/` e `src/migrations/` — Conexão PostgreSQL e migrações versionadas (`synchronize: false`).
 - `src/common/` — Constantes de cache, DTO de paginação e filtro global de exceções (`AllExceptionsFilter`).
 - `src/app.controller.ts` — Metadata da API (`GET /`) e healthcheck (`GET /health`).
 
 ### Roadmap (ainda não implementado)
-- `games/` — Catálogo/CRUD de jogos e modalidades (FK real substituindo `match.gameId` string).
-- `tournaments/` / `championships/` — Campeonatos, inscrições, chaveamento (`knockoutMode`), placares e classificação.
 - `payments/` — Assinaturas e cobrança (Mercado Pago / Stripe) integradas a `plans/`.
 
 ## 2. Regras Críticas de Segurança
@@ -63,7 +63,7 @@ API REST SaaS modular para gerenciamento de jogos, partidas e campeonatos multi-
 - Erros de domínio devem usar mensagens traduzidas via `I18nService` e `@I18nLang() lang: string`.
 - Pastas de tradução são minúsculas (`src/i18n/pt-br`, `en`, `es`) e `fallbackLanguage` é `'pt-br'`.
 - `nest-cli.json` deve manter `assets` copiando `i18n/**/*` para `dist/`.
-- Tags e `@ApiBearerAuth()` do Swagger devem ser em inglês (`auth`, `users`, `plans`, `matches`, `health`).
+- Tags e `@ApiBearerAuth()` do Swagger devem ser em inglês (`auth`, `users`, `plans`, `games`, `matches`, `tournaments`, `health`).
 - Regras de planos e limites têm **fonte única de verdade** em `PlansService` (não duplicar hardcoded em `UsersService`).
 - Erros de banco (`23505`, `22P02`, `23503`) são tratados pelo `AllExceptionsFilter` global.
 

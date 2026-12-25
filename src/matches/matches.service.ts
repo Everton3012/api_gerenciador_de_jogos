@@ -16,9 +16,11 @@ import { User } from '../users/entities/user.entity';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { CreateTeamsManualDto } from './dto/create-teams-manual.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
+import { RecordMatchResultDto } from './dto/record-match-result.dto';
 import { MatchStatus, TeamFormationMode } from './enums';
 import { UserRole } from '../users/enums';
 import { PlansService } from '../plans/plans.service';
+import { GamesService } from '../games/games.service';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 import {
   buildPaginatedResult,
@@ -37,6 +39,15 @@ const ALLOWED_STATUS_TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
   [MatchStatus.FINISHED]: [],
 };
 
+const MATCH_RELATIONS = [
+  'game',
+  'createdBy',
+  'players',
+  'teams',
+  'teams.players',
+  'winnerTeam',
+];
+
 @Injectable()
 export class MatchesService {
   constructor(
@@ -47,6 +58,7 @@ export class MatchesService {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     private readonly plansService: PlansService,
+    private readonly gamesService: GamesService,
     private readonly dataSource: DataSource,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
@@ -63,7 +75,42 @@ export class MatchesService {
       );
     }
 
+    const game = await this.gamesService.findOne(createMatchDto.gameId, lang);
+
+    if (
+      createMatchDto.teamCount < game.minTeams ||
+      createMatchDto.teamCount > game.maxTeams
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.INVALID_TEAM_COUNT_FOR_GAME', {
+          lang,
+          args: {
+            min: game.minTeams,
+            max: game.maxTeams,
+            game: game.name,
+          },
+        }),
+      );
+    }
+
     const uniquePlayerIds = Array.from(new Set(createMatchDto.players));
+
+    if (
+      uniquePlayerIds.length < game.minPlayers ||
+      uniquePlayerIds.length > game.maxPlayers
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.INVALID_PLAYER_COUNT_FOR_GAME', {
+          lang,
+          args: {
+            min: game.minPlayers,
+            max: game.maxPlayers,
+            game: game.name,
+          },
+        }),
+      );
+    }
+
     const players = await this.usersRepository.findBy({
       id: In(uniquePlayerIds),
       isActive: true,
@@ -86,7 +133,7 @@ export class MatchesService {
     );
 
     const match = this.matchesRepository.create({
-      gameId: createMatchDto.gameId,
+      gameId: game.id,
       teamFormationMode: createMatchDto.teamFormationMode,
       teamCount: createMatchDto.teamCount,
       createdById: currentUser.id,
@@ -108,7 +155,7 @@ export class MatchesService {
     const skip = (page - 1) * limit;
 
     const [matches, total] = await this.matchesRepository.findAndCount({
-      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+      relations: MATCH_RELATIONS,
       order: { createdAt: 'DESC' },
       skip,
       take: limit,
@@ -127,7 +174,7 @@ export class MatchesService {
 
     const match = await this.matchesRepository.findOne({
       where: { id },
-      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+      relations: MATCH_RELATIONS,
     });
 
     if (!match) {
@@ -151,7 +198,7 @@ export class MatchesService {
   ): Promise<Match> {
     const match = await this.matchesRepository.findOne({
       where: { id },
-      relations: ['createdBy', 'players', 'teams', 'teams.players'],
+      relations: MATCH_RELATIONS,
     });
 
     if (!match) {
@@ -180,6 +227,10 @@ export class MatchesService {
     const updatedEntity = this.matchesRepository.create({
       ...match,
       ...updateMatchDto,
+      finishedAt:
+        updateMatchDto.status === MatchStatus.FINISHED && !match.finishedAt
+          ? new Date()
+          : match.finishedAt,
     });
     const saved = await this.matchesRepository.save(updatedEntity);
 
@@ -296,6 +347,7 @@ export class MatchesService {
           name: teamDto.name,
           match,
           players: teamPlayers,
+          score: null,
         });
 
         createdTeams.push(await manager.save(Team, team));
@@ -379,6 +431,7 @@ export class MatchesService {
           name: `Team ${i + 1}`,
           match,
           players: buckets[i],
+          score: null,
         });
         createdTeams.push(await manager.save(Team, team));
       }
@@ -391,6 +444,100 @@ export class MatchesService {
 
     await this.invalidateMatchCaches(matchId);
     return teams;
+  }
+
+  async recordResult(
+    matchId: string,
+    dto: RecordMatchResultDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Match> {
+    await this.dataSource.transaction(async (manager) => {
+      const match = await manager.findOne(Match, {
+        where: { id: matchId },
+        relations: ['game', 'teams', 'teams.players'],
+      });
+
+      if (!match) {
+        throw new NotFoundException(
+          this.i18n.translate('matches.MATCH_NOT_FOUND', {
+            lang,
+            args: { id: matchId },
+          }),
+        );
+      }
+
+      this.assertOwnerOrAdmin(match, currentUser, lang);
+
+      if (
+        match.status !== MatchStatus.IN_PROGRESS ||
+        !match.teams ||
+        match.teams.length < 2
+      ) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.MATCH_NOT_IN_PROGRESS', { lang }),
+        );
+      }
+
+      const scoresByTeamId = new Map<string, number>();
+      for (const item of dto.scores) {
+        if (scoresByTeamId.has(item.teamId)) {
+          throw new BadRequestException(
+            this.i18n.translate('matches.INVALID_RESULT_SCORES', { lang }),
+          );
+        }
+        scoresByTeamId.set(item.teamId, item.score);
+      }
+
+      if (
+        scoresByTeamId.size !== match.teams.length ||
+        match.teams.some((team) => !scoresByTeamId.has(team.id))
+      ) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.INVALID_RESULT_SCORES', { lang }),
+        );
+      }
+
+      let maxScore = -Infinity;
+      let leaders: Team[] = [];
+
+      for (const team of match.teams) {
+        const score = scoresByTeamId.get(team.id)!;
+        team.score = score;
+
+        if (score > maxScore) {
+          maxScore = score;
+          leaders = [team];
+        } else if (score === maxScore) {
+          leaders.push(team);
+        }
+      }
+
+      const isDraw = leaders.length > 1;
+      if (isDraw && !match.game.allowDraw) {
+        throw new BadRequestException(
+          this.i18n.translate('matches.DRAW_NOT_ALLOWED', {
+            lang,
+            args: { game: match.game.name },
+          }),
+        );
+      }
+
+      for (const team of match.teams) {
+        await manager.save(Team, team);
+      }
+
+      match.isDraw = isDraw;
+      match.winnerTeamId = isDraw ? null : leaders[0].id;
+      match.winnerTeam = isDraw ? null : leaders[0];
+      match.status = MatchStatus.FINISHED;
+      match.finishedAt = new Date();
+
+      await manager.save(Match, match);
+    });
+
+    await this.invalidateMatchCaches(matchId);
+    return this.findOne(matchId, lang);
   }
 
   private assertOwnerOrAdmin(

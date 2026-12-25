@@ -17,8 +17,10 @@ API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos mult
 ### Módulos Implementados
 - **`auth`**: registro, login local, JWT com `access_token` (15m) + `refresh_token` (30d) com **rotação e revogação**, `logout`, **OAuth2 opcional** (Google, Facebook e Discord via variáveis de ambiente) usando código temporário de troca (one-time code via `POST /auth/oauth/exchange`), e RBAC (`RolesGuard` + `@Roles()`).
 - **`users`**: perfil do usuário autenticado (`/users/me` com DTO restrito contra mass assignment), troca de senha, listagem paginada e administração de usuários/planos (exclusivo `admin`) e soft delete.
-- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação de planos, opções de upgrade, feature flags e cálculo real de uso mensal (`matchesThisMonth`).
-- **`matches`**: criação de partidas com validação de limite mensal do plano, paginação, verificação de ownership (`createdById` ou `admin`), máquina de estados (`pending` → `waiting_teams` → `in_progress` → `finished`) e formação de equipes **manual** ou **aleatória balanceada (round-robin + `seed` opcional)** dentro de transação TypeORM.
+- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação de planos, opções de upgrade, feature flags e cálculo real de uso mensal (`matchesThisMonth` e `tournamentsThisMonth`).
+- **`games`**: catálogo/CRUD de jogos e modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação (`points`, `goals`, `rounds`, `sets`, `win_loss`), faixas de jogadores/equipes, `allowDraw`, regras customizadas em `jsonb`, filtros e 5 jogos seedados na migração.
+- **`matches`**: criação de partidas com FK real para `games` e validação automática das regras da modalidade + limite mensal do plano, paginação, verificação de ownership (`createdById` ou `admin`), máquina de estados (`pending` → `waiting_teams` → `in_progress` → `finished`), formação de equipes **manual** ou **aleatória balanceada (round-robin + `seed` opcional)** e registro de placar/vencedor/empate (`POST /matches/:id/result`) dentro de transação TypeORM.
+- **`tournaments`**: campeonatos por modalidade com validação de `maxTournamentsPerMonth` e `knockoutMode`, inscrições, geração automática de rodadas em **pontos corridos (`league` / round-robin)** e **mata-mata (`knockout` com bye e avanço automático de fases)**, registro de placares e tabela de classificação (`/standings`).
 - **`i18n`**: internacionalização em **Português (`pt-br`)**, **Inglês (`en`)** e **Espanhol (`es`)** via `Accept-Language`, `?lang=` ou `x-lang`.
 - **`health`**: metadata da API (`GET /`) e verificação real de conectividade com o banco (`GET /health`).
 
@@ -31,8 +33,6 @@ API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos mult
 - `synchronize: false` com migrações TypeORM versionadas e `docker-compose.yml` com bancos isolados para dev e teste
 
 ### Roadmap (próximos módulos)
-- **`games`**: catálogo/CRUD de jogos e modalidades (FK real em `matches.gameId`)
-- **`tournaments` / `championships`**: campeonatos, inscrições, chaveamento (`knockoutMode`), placares e classificação
 - **`payments`**: assinaturas e webhooks (Mercado Pago / Stripe) integrados ao módulo `plans`
 
 ---
@@ -79,6 +79,7 @@ npm run start:dev
 - API: `http://localhost:3000`
 - Swagger: `http://localhost:3000/api`
 - Healthcheck: `http://localhost:3000/health`
+- Guia de integração para o Frontend: [docs/FRONTEND_API_GUIDE.md](./docs/FRONTEND_API_GUIDE.md)
 
 ---
 
@@ -96,8 +97,13 @@ npm run start:dev
 | Users | `GET`, `POST`, `PATCH`, `DELETE` | `/users`, `/users/:id`, `/users/:id/plan` | Admin |
 | Plans | `GET` | `/plans`, `/plans/compare`, `/plans/:id` | Público |
 | Plans | `GET` | `/plans/my-plan`, `/plans/upgrade-options` | Autenticado |
+| Games | `GET` | `/games`, `/games/:id` | Público |
+| Games | `POST`, `PATCH`, `DELETE` | `/games`, `/games/:id` | Autenticado (criador/Admin para editar/excluir) |
 | Matches | `GET`, `POST` | `/matches`, `/matches/:id` | Autenticado |
-| Matches | `PATCH`, `DELETE`, `POST` | `/matches/:id`, `/matches/:id/teams`, `/matches/:id/teams/random` | Dono ou Admin |
+| Matches | `PATCH`, `DELETE`, `POST` | `/matches/:id`, `/matches/:id/teams`, `/matches/:id/teams/random`, `/matches/:id/result` | Dono ou Admin |
+| Tournaments | `GET` | `/tournaments`, `/tournaments/:id`, `/tournaments/:id/standings` | Público |
+| Tournaments | `POST` | `/tournaments`, `/tournaments/:id/participants` | Autenticado |
+| Tournaments | `PATCH`, `DELETE`, `POST` | `/tournaments/:id`, `/tournaments/:id/participants/:participantId`, `/tournaments/:id/start`, `/tournaments/:id/matches/:matchId/result` | Dono ou Admin |
 
 ---
 
@@ -129,10 +135,12 @@ src/
 ├── common/          # Constantes de cache, PaginationQueryDto, AllExceptionsFilter
 ├── config/          # DataSource CLI do TypeORM
 ├── database/        # Módulo TypeORM/PostgreSQL
+├── games/           # Catálogo e regras de jogos e modalidades
 ├── i18n/            # Módulo e traduções (pt-br, en, es)
-├── matches/         # Partidas, equipes, máquina de estados e sorteio balanceado
+├── matches/         # Partidas, equipes, placares, máquina de estados e sorteio balanceado
 ├── migrations/      # Migrações versionadas do PostgreSQL
 ├── plans/           # Planos SaaS, limites e contagem real de uso
+├── tournaments/     # Campeonatos (league e knockout), inscrições e classificação
 ├── users/           # Usuários, perfil, troca de senha e RBAC
 ├── app.controller.ts
 ├── app.module.ts

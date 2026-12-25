@@ -9,5 +9,10 @@
     "MISSING_PLAYERS": "All match players must be in a team",
     "NOT_ENOUGH_PLAYERS": "The number of players must be greater than or equal to the number of teams",
     "INVALID_STATUS_TRANSITION": "Invalid status transition from \"{from}\" to \"{to}\"",
-    "INVALID_FORMATION_MODE": "Invalid team formation mode for this operation"
+    "INVALID_FORMATION_MODE": "Invalid team formation mode for this operation",
+    "INVALID_TEAM_COUNT_FOR_GAME": "Team count must be between {min} and {max} for game {game}",
+    "INVALID_PLAYER_COUNT_FOR_GAME": "Player count must be between {min} and {max} for game {game}",
+    "MATCH_NOT_IN_PROGRESS": "Match must be in progress to record a result",
+    "INVALID_RESULT_SCORES": "Provide exact scores for every team in the match without duplicates",
+    "DRAW_NOT_ALLOWED": "Draws are not allowed for game {game}"
 }

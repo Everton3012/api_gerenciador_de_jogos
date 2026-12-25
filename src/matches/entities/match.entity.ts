@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   JoinTable,
   ManyToMany,
@@ -11,6 +12,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { Game } from '../../games/entities/game.entity';
 import { Team } from './team.entity';
 import { MatchStatus, TeamFormationMode } from '../enums';
 
@@ -19,7 +21,12 @@ export class Match {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 255 })
+  @ManyToOne(() => Game, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'gameId' })
+  game: Game;
+
+  @Column({ type: 'uuid' })
+  @Index()
   gameId: string;
 
   @Column({
@@ -38,6 +45,19 @@ export class Match {
 
   @Column({ type: 'int', default: 2 })
   teamCount: number;
+
+  @ManyToOne(() => Team, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'winnerTeamId' })
+  winnerTeam: Team | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  winnerTeamId: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  isDraw: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  finishedAt: Date | null;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'createdById' })

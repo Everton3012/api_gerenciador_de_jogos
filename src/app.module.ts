@@ -10,7 +10,9 @@ import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { PlansModule } from './plans/plans.module';
 import { I18nConfigModule } from './i18n/i18n.module';
+import { GamesModule } from './games/games.module';
 import { MatchesModule } from './matches/matches.module';
+import { TournamentsModule } from './tournaments/tournaments.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { CACHE_TTL_MS } from './common/constants/cache.constants';
 
@@ -39,7 +41,9 @@ import { CACHE_TTL_MS } from './common/constants/cache.constants';
     UsersModule,
     AuthModule,
     PlansModule,
+    GamesModule,
     MatchesModule,
+    TournamentsModule,
   ],
   controllers: [AppController],
   providers: [

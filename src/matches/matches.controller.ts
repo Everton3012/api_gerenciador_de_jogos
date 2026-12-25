@@ -24,6 +24,7 @@ import { CreateMatchDto } from './dto/create-match.dto';
 import { CreateTeamsManualDto } from './dto/create-teams-manual.dto';
 import { CreateTeamsRandomDto } from './dto/create-teams-random.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
+import { RecordMatchResultDto } from './dto/record-match-result.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -37,11 +38,12 @@ export class MatchesController {
   constructor(private readonly matchesService: MatchesService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Criar uma nova partida' })
+  @ApiOperation({ summary: 'Criar uma nova partida validando regras do jogo' })
   @ApiResponse({ status: 201, description: 'Partida criada com sucesso' })
-  @ApiResponse({ status: 400, description: 'Dados inválidos' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos para o jogo' })
   @ApiResponse({ status: 401, description: 'Não autorizado' })
   @ApiResponse({ status: 403, description: 'Limite mensal do plano atingido' })
+  @ApiResponse({ status: 404, description: 'Jogo não encontrado' })
   create(
     @Body() createMatchDto: CreateMatchDto,
     @CurrentUser() user: User,
@@ -132,5 +134,27 @@ export class MatchesController {
       createTeamsDto?.seed,
       lang,
     );
+  }
+
+  @Post(':id/result')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Registrar placar e encerrar a partida (dono ou Admin)',
+  })
+  @ApiResponse({ status: 200, description: 'Resultado registrado com sucesso' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Placar inválido, empate proibido ou partida fora de andamento',
+  })
+  @ApiResponse({ status: 403, description: 'Sem permissão' })
+  @ApiResponse({ status: 404, description: 'Partida não encontrada' })
+  recordResult(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() recordResultDto: RecordMatchResultDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.matchesService.recordResult(id, recordResultDto, user, lang);
   }
 }

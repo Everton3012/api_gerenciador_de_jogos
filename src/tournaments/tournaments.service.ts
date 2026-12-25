@@ -1,0 +1,744 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import { I18nService } from 'nestjs-i18n';
+import { Tournament } from './entities/tournament.entity';
+import { TournamentParticipant } from './entities/tournament-participant.entity';
+import { TournamentMatch } from './entities/tournament-match.entity';
+import { CreateTournamentDto } from './dto/create-tournament.dto';
+import { UpdateTournamentDto } from './dto/update-tournament.dto';
+import { AddParticipantDto } from './dto/add-participant.dto';
+import { RecordTournamentMatchResultDto } from './dto/record-tournament-match-result.dto';
+import { FilterTournamentsQueryDto } from './dto/filter-tournaments-query.dto';
+import {
+  TournamentFormat,
+  TournamentMatchStatus,
+  TournamentStatus,
+} from './enums';
+import { User } from '../users/entities/user.entity';
+import { UserRole } from '../users/enums';
+import { GamesService } from '../games/games.service';
+import { PlansService } from '../plans/plans.service';
+import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import {
+  buildPaginatedResult,
+  type PaginatedResult,
+} from '../common/dto/pagination-query.dto';
+
+export interface StandingEntry {
+  participantId: string;
+  name: string;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  scoreFor: number;
+  scoreAgainst: number;
+  scoreDiff: number;
+  points: number;
+}
+
+const ALLOWED_STATUS_TRANSITIONS: Record<TournamentStatus, TournamentStatus[]> =
+  {
+    [TournamentStatus.DRAFT]: [
+      TournamentStatus.REGISTRATION_OPEN,
+      TournamentStatus.CANCELLED,
+    ],
+    [TournamentStatus.REGISTRATION_OPEN]: [
+      TournamentStatus.IN_PROGRESS,
+      TournamentStatus.CANCELLED,
+    ],
+    [TournamentStatus.IN_PROGRESS]: [
+      TournamentStatus.FINISHED,
+      TournamentStatus.CANCELLED,
+    ],
+    [TournamentStatus.FINISHED]: [],
+    [TournamentStatus.CANCELLED]: [],
+  };
+
+@Injectable()
+export class TournamentsService {
+  constructor(
+    @InjectRepository(Tournament)
+    private readonly tournamentsRepository: Repository<Tournament>,
+    @InjectRepository(TournamentParticipant)
+    private readonly participantsRepository: Repository<TournamentParticipant>,
+    @InjectRepository(TournamentMatch)
+    private readonly tournamentMatchesRepository: Repository<TournamentMatch>,
+    private readonly gamesService: GamesService,
+    private readonly plansService: PlansService,
+    private readonly dataSource: DataSource,
+    private readonly i18n: I18nService,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+  ) {}
+
+  async create(
+    dto: CreateTournamentDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Tournament> {
+    const game = await this.gamesService.findOne(dto.gameId, lang);
+
+    const tournamentsThisMonth =
+      await this.plansService.countTournamentsThisMonth(currentUser.id);
+    await this.plansService.validateTournamentCreation(
+      currentUser.id,
+      tournamentsThisMonth,
+      lang,
+    );
+
+    const format = dto.format ?? TournamentFormat.LEAGUE;
+    if (format === TournamentFormat.KNOCKOUT) {
+      await this.plansService.validateFeatureAccess(
+        currentUser.id,
+        'knockoutMode',
+        lang,
+      );
+    }
+
+    const tournament = this.tournamentsRepository.create({
+      name: dto.name.trim(),
+      description: dto.description?.trim() ?? null,
+      gameId: game.id,
+      format,
+      status: TournamentStatus.REGISTRATION_OPEN,
+      maxParticipants: dto.maxParticipants ?? 16,
+      pointsForWin: dto.pointsForWin ?? 3,
+      pointsForDraw: dto.pointsForDraw ?? 1,
+      pointsForLoss: dto.pointsForLoss ?? 0,
+      startDate: dto.startDate ? new Date(dto.startDate) : null,
+      endDate: dto.endDate ? new Date(dto.endDate) : null,
+      createdById: currentUser.id,
+    });
+
+    const saved = await this.tournamentsRepository.save(tournament);
+    return this.findOne(saved.id, lang);
+  }
+
+  async findAll(
+    filter: FilterTournamentsQueryDto = {},
+  ): Promise<PaginatedResult<Tournament>> {
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const qb = this.tournamentsRepository
+      .createQueryBuilder('tournament')
+      .leftJoinAndSelect('tournament.game', 'game');
+
+    if (filter.gameId) {
+      qb.andWhere('tournament.gameId = :gameId', { gameId: filter.gameId });
+    }
+
+    if (filter.format) {
+      qb.andWhere('tournament.format = :format', { format: filter.format });
+    }
+
+    if (filter.status) {
+      qb.andWhere('tournament.status = :status', { status: filter.status });
+    }
+
+    const [tournaments, total] = await qb
+      .orderBy('tournament.createdAt', 'DESC')
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+
+    return buildPaginatedResult(tournaments, total, page, limit);
+  }
+
+  async findOne(id: string, lang?: string): Promise<Tournament> {
+    const cacheKey = CACHE_KEYS.TOURNAMENT_BY_ID(id);
+    const cached = await this.cacheManager.get<Tournament>(cacheKey);
+
+    if (cached) {
+      return cached;
+    }
+
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id },
+      relations: ['game', 'participants', 'matches'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    await this.cacheManager.set(
+      cacheKey,
+      tournament,
+      CACHE_TTL_MS.TOURNAMENT_DETAIL,
+    );
+    return tournament;
+  }
+
+  async update(
+    id: string,
+    dto: UpdateTournamentDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Tournament> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id },
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+    if (dto.status && dto.status !== tournament.status) {
+      const allowed = ALLOWED_STATUS_TRANSITIONS[tournament.status] ?? [];
+      if (!allowed.includes(dto.status)) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.INVALID_STATUS_TRANSITION', {
+            lang,
+            args: { from: tournament.status, to: dto.status },
+          }),
+        );
+      }
+    }
+
+    const updated = this.tournamentsRepository.create({
+      ...tournament,
+      name: dto.name !== undefined ? dto.name.trim() : tournament.name,
+      description:
+        dto.description !== undefined
+          ? dto.description.trim()
+          : tournament.description,
+      status: dto.status ?? tournament.status,
+      maxParticipants: dto.maxParticipants ?? tournament.maxParticipants,
+      startDate:
+        dto.startDate !== undefined
+          ? new Date(dto.startDate)
+          : tournament.startDate,
+      endDate:
+        dto.endDate !== undefined ? new Date(dto.endDate) : tournament.endDate,
+    });
+
+    await this.tournamentsRepository.save(updated);
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(id));
+
+    return this.findOne(id, lang);
+  }
+
+  async remove(id: string, currentUser: User, lang?: string): Promise<void> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id },
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id },
+        }),
+      );
+    }
+
+    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+    await this.tournamentsRepository.remove(tournament);
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(id));
+  }
+
+  async addParticipant(
+    tournamentId: string,
+    dto: AddParticipantDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentParticipant> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id: tournamentId },
+      relations: ['participants'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id: tournamentId },
+        }),
+      );
+    }
+
+    if (tournament.status !== TournamentStatus.REGISTRATION_OPEN) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.REGISTRATION_CLOSED', { lang }),
+      );
+    }
+
+    const participants = tournament.participants ?? [];
+    if (participants.length >= tournament.maxParticipants) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.TOURNAMENT_FULL', { lang }),
+      );
+    }
+
+    const isOwnerOrAdmin =
+      tournament.createdById === currentUser.id ||
+      currentUser.role === UserRole.ADMIN;
+    const participantUserId = isOwnerOrAdmin
+      ? (dto.userId ?? null)
+      : currentUser.id;
+    const normalizedName = dto.name.trim();
+
+    const duplicate = participants.some(
+      (p) =>
+        p.name.toLowerCase() === normalizedName.toLowerCase() ||
+        (participantUserId !== null && p.userId === participantUserId),
+    );
+    if (duplicate) {
+      throw new ConflictException(
+        this.i18n.translate('tournaments.PARTICIPANT_ALREADY_REGISTERED', {
+          lang,
+        }),
+      );
+    }
+
+    const participant = this.participantsRepository.create({
+      tournamentId,
+      name: normalizedName,
+      userId: participantUserId,
+      seed: isOwnerOrAdmin ? (dto.seed ?? null) : null,
+    });
+
+    const saved = await this.participantsRepository.save(participant);
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+
+    return saved;
+  }
+
+  async removeParticipant(
+    tournamentId: string,
+    participantId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<void> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id: tournamentId },
+      relations: ['participants'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id: tournamentId },
+        }),
+      );
+    }
+
+    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+    if (
+      tournament.status !== TournamentStatus.DRAFT &&
+      tournament.status !== TournamentStatus.REGISTRATION_OPEN
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.CANNOT_MODIFY_PARTICIPANTS', { lang }),
+      );
+    }
+
+    const participant = (tournament.participants ?? []).find(
+      (p) => p.id === participantId,
+    );
+    if (!participant) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.PARTICIPANT_NOT_FOUND', {
+          lang,
+          args: { id: participantId },
+        }),
+      );
+    }
+
+    await this.participantsRepository.remove(participant);
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+  }
+
+  async start(
+    tournamentId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Tournament> {
+    await this.dataSource.transaction(async (manager) => {
+      const tournament = await manager.findOne(Tournament, {
+        where: { id: tournamentId },
+        relations: ['participants', 'matches'],
+      });
+
+      if (!tournament) {
+        throw new NotFoundException(
+          this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+            lang,
+            args: { id: tournamentId },
+          }),
+        );
+      }
+
+      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+      if (tournament.status !== TournamentStatus.REGISTRATION_OPEN) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.CANNOT_START_TOURNAMENT', { lang }),
+        );
+      }
+
+      const participants = [...(tournament.participants ?? [])];
+      if (participants.length < 2) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.NOT_ENOUGH_PARTICIPANTS', { lang }),
+        );
+      }
+
+      const generated =
+        tournament.format === TournamentFormat.LEAGUE
+          ? this.generateLeagueMatches(tournamentId, participants)
+          : this.generateKnockoutRound(tournamentId, participants, 1);
+
+      for (const draft of generated) {
+        const entity = manager.create(TournamentMatch, draft);
+        await manager.save(TournamentMatch, entity);
+      }
+
+      tournament.status = TournamentStatus.IN_PROGRESS;
+      await manager.save(Tournament, tournament);
+    });
+
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+    return this.findOne(tournamentId, lang);
+  }
+
+  async recordMatchResult(
+    tournamentId: string,
+    matchId: string,
+    dto: RecordTournamentMatchResultDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentMatch> {
+    const updatedMatch = await this.dataSource.transaction(async (manager) => {
+      const tournament = await manager.findOne(Tournament, {
+        where: { id: tournamentId },
+        relations: ['game', 'participants', 'matches'],
+      });
+
+      if (!tournament) {
+        throw new NotFoundException(
+          this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+            lang,
+            args: { id: tournamentId },
+          }),
+        );
+      }
+
+      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+      const match = (tournament.matches ?? []).find((m) => m.id === matchId);
+      if (!match) {
+        throw new NotFoundException(
+          this.i18n.translate('tournaments.MATCH_NOT_FOUND', {
+            lang,
+            args: { id: matchId },
+          }),
+        );
+      }
+
+      if (match.status === TournamentMatchStatus.FINISHED) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.MATCH_ALREADY_FINISHED', { lang }),
+        );
+      }
+
+      const isDraw = dto.scoreA === dto.scoreB;
+      if (isDraw && tournament.format === TournamentFormat.KNOCKOUT) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.KNOCKOUT_DRAW_NOT_ALLOWED', {
+            lang,
+          }),
+        );
+      }
+
+      if (isDraw && !tournament.game.allowDraw) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.DRAW_NOT_ALLOWED', { lang }),
+        );
+      }
+
+      match.scoreA = dto.scoreA;
+      match.scoreB = dto.scoreB;
+      match.isDraw = isDraw;
+      match.winnerId = isDraw
+        ? null
+        : dto.scoreA > dto.scoreB
+          ? match.participantAId
+          : match.participantBId;
+      match.status = TournamentMatchStatus.FINISHED;
+      match.playedAt = new Date();
+
+      const savedMatch = await manager.save(TournamentMatch, match);
+
+      const allMatches = (tournament.matches ?? []).map((m) =>
+        m.id === savedMatch.id ? savedMatch : m,
+      );
+
+      if (tournament.format === TournamentFormat.LEAGUE) {
+        const allFinished = allMatches.every(
+          (m) => m.status === TournamentMatchStatus.FINISHED,
+        );
+        if (allFinished) {
+          tournament.status = TournamentStatus.FINISHED;
+          await manager.save(Tournament, tournament);
+        }
+      } else {
+        const roundMatches = allMatches
+          .filter((m) => m.round === savedMatch.round)
+          .sort((a, b) => a.matchOrder - b.matchOrder);
+        const roundFinished = roundMatches.every(
+          (m) => m.status === TournamentMatchStatus.FINISHED,
+        );
+
+        if (roundFinished) {
+          const winnerIds = roundMatches
+            .map((m) => m.winnerId)
+            .filter((id): id is string => Boolean(id));
+
+          if (winnerIds.length <= 1) {
+            tournament.status = TournamentStatus.FINISHED;
+            await manager.save(Tournament, tournament);
+          } else {
+            const participantsById = new Map(
+              (tournament.participants ?? []).map((p) => [p.id, p]),
+            );
+            const winners = winnerIds
+              .map((id) => participantsById.get(id))
+              .filter((p): p is TournamentParticipant => Boolean(p));
+
+            const nextRoundMatches = this.generateKnockoutRound(
+              tournamentId,
+              winners,
+              savedMatch.round + 1,
+            );
+            for (const draft of nextRoundMatches) {
+              const entity = manager.create(TournamentMatch, draft);
+              await manager.save(TournamentMatch, entity);
+            }
+          }
+        }
+      }
+
+      return savedMatch;
+    });
+
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+    return updatedMatch;
+  }
+
+  async getStandings(
+    tournamentId: string,
+    lang?: string,
+  ): Promise<StandingEntry[]> {
+    const tournament = await this.findOne(tournamentId, lang);
+
+    const table = new Map<string, StandingEntry>();
+    for (const p of tournament.participants ?? []) {
+      table.set(p.id, {
+        participantId: p.id,
+        name: p.name,
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        scoreFor: 0,
+        scoreAgainst: 0,
+        scoreDiff: 0,
+        points: 0,
+      });
+    }
+
+    for (const m of tournament.matches ?? []) {
+      if (
+        m.status !== TournamentMatchStatus.FINISHED ||
+        !m.participantAId ||
+        !m.participantBId
+      ) {
+        continue;
+      }
+
+      const rowA = table.get(m.participantAId);
+      const rowB = table.get(m.participantBId);
+      if (!rowA || !rowB) {
+        continue;
+      }
+
+      const scoreA = m.scoreA ?? 0;
+      const scoreB = m.scoreB ?? 0;
+
+      rowA.played += 1;
+      rowB.played += 1;
+      rowA.scoreFor += scoreA;
+      rowA.scoreAgainst += scoreB;
+      rowB.scoreFor += scoreB;
+      rowB.scoreAgainst += scoreA;
+
+      if (m.isDraw) {
+        rowA.draws += 1;
+        rowB.draws += 1;
+        rowA.points += tournament.pointsForDraw;
+        rowB.points += tournament.pointsForDraw;
+      } else if (m.winnerId === m.participantAId) {
+        rowA.wins += 1;
+        rowB.losses += 1;
+        rowA.points += tournament.pointsForWin;
+        rowB.points += tournament.pointsForLoss;
+      } else {
+        rowB.wins += 1;
+        rowA.losses += 1;
+        rowB.points += tournament.pointsForWin;
+        rowA.points += tournament.pointsForLoss;
+      }
+    }
+
+    return Array.from(table.values())
+      .map((entry) => ({
+        ...entry,
+        scoreDiff: entry.scoreFor - entry.scoreAgainst,
+      }))
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          b.wins - a.wins ||
+          b.scoreDiff - a.scoreDiff ||
+          b.scoreFor - a.scoreFor ||
+          a.name.localeCompare(b.name),
+      );
+  }
+
+  private assertOwnerOrAdmin(
+    tournament: Tournament,
+    currentUser: User,
+    lang?: string,
+  ): void {
+    if (
+      tournament.createdById !== currentUser.id &&
+      currentUser.role !== UserRole.ADMIN
+    ) {
+      throw new ForbiddenException(
+        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
+      );
+    }
+  }
+
+  private generateLeagueMatches(
+    tournamentId: string,
+    participants: TournamentParticipant[],
+  ): Partial<TournamentMatch>[] {
+    // Algoritmo round-robin (método do círculo)
+    const slots: Array<TournamentParticipant | null> = [...participants];
+    if (slots.length % 2 !== 0) {
+      slots.push(null);
+    }
+
+    const totalRounds = slots.length - 1;
+    const half = slots.length / 2;
+    const drafts: Partial<TournamentMatch>[] = [];
+
+    for (let round = 0; round < totalRounds; round++) {
+      let matchOrder = 1;
+      for (let i = 0; i < half; i++) {
+        const home = slots[i];
+        const away = slots[slots.length - 1 - i];
+
+        if (home && away) {
+          drafts.push({
+            tournamentId,
+            round: round + 1,
+            matchOrder: matchOrder++,
+            participantAId: home.id,
+            participantBId: away.id,
+            status: TournamentMatchStatus.PENDING,
+            isDraw: false,
+          });
+        }
+      }
+
+      // Rotaciona todos exceto o primeiro elemento
+      const last = slots.pop()!;
+      slots.splice(1, 0, last);
+    }
+
+    return drafts;
+  }
+
+  private generateKnockoutRound(
+    tournamentId: string,
+    participants: TournamentParticipant[],
+    round: number,
+  ): Partial<TournamentMatch>[] {
+    const ordered =
+      round === 1
+        ? [...participants].sort((a, b) => {
+            if (a.seed !== null && b.seed !== null) {
+              return a.seed - b.seed;
+            }
+            if (a.seed !== null) return -1;
+            if (b.seed !== null) return 1;
+            return a.name.localeCompare(b.name);
+          })
+        : [...participants];
+
+    const drafts: Partial<TournamentMatch>[] = [];
+    let matchOrder = 1;
+
+    for (let i = 0; i < ordered.length; i += 2) {
+      const playerA = ordered[i];
+      const playerB = ordered[i + 1];
+
+      if (playerB) {
+        drafts.push({
+          tournamentId,
+          round,
+          matchOrder: matchOrder++,
+          participantAId: playerA.id,
+          participantBId: playerB.id,
+          status: TournamentMatchStatus.PENDING,
+          isDraw: false,
+        });
+      } else {
+        // Participante recebe bye automático para a próxima fase
+        drafts.push({
+          tournamentId,
+          round,
+          matchOrder: matchOrder++,
+          participantAId: playerA.id,
+          participantBId: null,
+          winnerId: playerA.id,
+          status: TournamentMatchStatus.FINISHED,
+          isDraw: false,
+          playedAt: new Date(),
+        });
+      }
+    }
+
+    return drafts;
+  }
+}

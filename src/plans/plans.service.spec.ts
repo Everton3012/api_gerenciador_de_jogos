@@ -6,6 +6,7 @@ import { PlansService } from './plans.service';
 import type { Plan } from './entities/plan.entity';
 import type { User } from '../users/entities/user.entity';
 import type { Match } from '../matches/entities/match.entity';
+import type { Tournament } from '../tournaments/entities/tournament.entity';
 import { UserPlan } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 
@@ -14,6 +15,7 @@ describe('PlansService', () => {
   let plansRepo: { find: jest.Mock; findOne: jest.Mock };
   let usersRepo: { findOne: jest.Mock };
   let matchesRepo: { count: jest.Mock };
+  let tournamentsRepo: { count: jest.Mock };
   let cacheManager: { get: jest.Mock; set: jest.Mock };
   let i18n: { translate: jest.Mock };
 
@@ -55,6 +57,7 @@ describe('PlansService', () => {
     plansRepo = { find: jest.fn(), findOne: jest.fn() };
     usersRepo = { findOne: jest.fn() };
     matchesRepo = { count: jest.fn().mockResolvedValue(4) };
+    tournamentsRepo = { count: jest.fn().mockResolvedValue(1) };
     cacheManager = {
       get: jest.fn().mockResolvedValue(undefined),
       set: jest.fn().mockResolvedValue(undefined),
@@ -67,6 +70,7 @@ describe('PlansService', () => {
       plansRepo as unknown as Repository<Plan>,
       usersRepo as unknown as Repository<User>,
       matchesRepo as unknown as Repository<Match>,
+      tournamentsRepo as unknown as Repository<Tournament>,
       i18n as unknown as I18nService,
       cacheManager as unknown as Cache,
     );
@@ -114,10 +118,13 @@ describe('PlansService', () => {
     usersRepo.findOne.mockResolvedValue({ id: 'u1', plan: UserPlan.FREE });
     plansRepo.findOne.mockResolvedValue(freePlan);
     matchesRepo.count.mockResolvedValue(7);
+    tournamentsRepo.count.mockResolvedValue(2);
 
     const limits = await service.getPlanLimits('u1');
     expect(limits.usage.matchesThisMonth).toBe(7);
+    expect(limits.usage.tournamentsThisMonth).toBe(2);
     expect(matchesRepo.count).toHaveBeenCalledTimes(1);
+    expect(tournamentsRepo.count).toHaveBeenCalledTimes(1);
   });
 
   it('marks Pro plan as recommended in comparePlans', async () => {
