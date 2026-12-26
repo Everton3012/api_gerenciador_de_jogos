@@ -99,10 +99,18 @@ describe('TournamentsService', () => {
     manager = {
       findOne: jest.fn(),
       create: jest.fn((_entity, data) => ({ ...data })),
-      save: jest.fn(async (_entity, data) => ({
-        id: data.id ?? `m-${Math.random().toString(36).slice(2, 8)}`,
-        ...data,
-      })),
+      save: jest.fn(async (_entity, data) => {
+        if (Array.isArray(data)) {
+          return data.map((item) => ({
+            id: item.id ?? `m-${Math.random().toString(36).slice(2, 8)}`,
+            ...item,
+          }));
+        }
+        return {
+          id: data.id ?? `m-${Math.random().toString(36).slice(2, 8)}`,
+          ...data,
+        };
+      }),
     };
     dataSource = {
       transaction: jest.fn(async (cb) => cb(manager)),
@@ -180,10 +188,12 @@ describe('TournamentsService', () => {
 
     await service.start('t1', owner);
 
-    const savedMatchCalls = manager.save.mock.calls.filter(
-      ([entity]) => entity !== undefined && entity.name === 'TournamentMatch',
-    );
-    expect(savedMatchCalls).toHaveLength(6);
+    const savedMatches = manager.save.mock.calls
+      .filter(
+        ([entity]) => entity !== undefined && entity.name === 'TournamentMatch',
+      )
+      .flatMap(([, data]) => (Array.isArray(data) ? data : [data]));
+    expect(savedMatches).toHaveLength(6);
     expect(tournament.status).toBe(TournamentStatus.IN_PROGRESS);
   });
 
@@ -207,7 +217,10 @@ describe('TournamentsService', () => {
 
     const createdMatches = manager.save.mock.calls
       .filter(([entity]) => entity.name === 'TournamentMatch')
-      .map(([, data]) => data as TournamentMatch);
+      .flatMap(
+        ([, data]) =>
+          (Array.isArray(data) ? data : [data]) as TournamentMatch[],
+      );
 
     expect(createdMatches).toHaveLength(2);
     expect(createdMatches.some((m) => m.participantBId === null)).toBe(true);
@@ -251,7 +264,10 @@ describe('TournamentsService', () => {
 
     const nextRoundCalls = manager.save.mock.calls
       .filter(([entity]) => entity.name === 'TournamentMatch')
-      .map(([, data]) => data as TournamentMatch);
+      .flatMap(
+        ([, data]) =>
+          (Array.isArray(data) ? data : [data]) as TournamentMatch[],
+      );
 
     expect(nextRoundCalls.some((m) => m.round === 2)).toBe(true);
     const finalMatch = nextRoundCalls.find((m) => m.round === 2)!;

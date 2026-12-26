@@ -18,7 +18,11 @@ import { CreateTournamentDto } from './dto/create-tournament.dto';
 import { UpdateTournamentDto } from './dto/update-tournament.dto';
 import { AddParticipantDto } from './dto/add-participant.dto';
 import { RecordTournamentMatchResultDto } from './dto/record-tournament-match-result.dto';
-import { FilterTournamentsQueryDto } from './dto/filter-tournaments-query.dto';
+import {
+  FilterTournamentsQueryDto,
+  TournamentSortBy,
+} from './dto/filter-tournaments-query.dto';
+import { SortOrder } from '../common/dto/sort-order.enum';
 import {
   TournamentFormat,
   TournamentMatchStatus,
@@ -147,8 +151,25 @@ export class TournamentsService {
       qb.andWhere('tournament.status = :status', { status: filter.status });
     }
 
+    if (filter.search?.trim()) {
+      const term = `%${filter.search.trim()}%`;
+      qb.andWhere(
+        '(tournament.name ILIKE :term OR tournament.description ILIKE :term)',
+        { term },
+      );
+    }
+
+    const sortColumnMap: Record<TournamentSortBy, string> = {
+      [TournamentSortBy.CREATED_AT]: 'tournament.createdAt',
+      [TournamentSortBy.NAME]: 'tournament.name',
+      [TournamentSortBy.START_DATE]: 'tournament.startDate',
+    };
+    const sortColumn =
+      sortColumnMap[filter.sortBy ?? TournamentSortBy.CREATED_AT];
+    const sortOrder = filter.sortOrder ?? SortOrder.DESC;
+
     const [tournaments, total] = await qb
-      .orderBy('tournament.createdAt', 'DESC')
+      .orderBy(sortColumn, sortOrder)
       .skip(skip)
       .take(limit)
       .getManyAndCount();
@@ -167,6 +188,7 @@ export class TournamentsService {
     const tournament = await this.tournamentsRepository.findOne({
       where: { id },
       relations: ['game', 'participants', 'matches'],
+      relationLoadStrategy: 'query',
     });
 
     if (!tournament) {
@@ -416,10 +438,10 @@ export class TournamentsService {
           ? this.generateLeagueMatches(tournamentId, participants)
           : this.generateKnockoutRound(tournamentId, participants, 1);
 
-      for (const draft of generated) {
-        const entity = manager.create(TournamentMatch, draft);
-        await manager.save(TournamentMatch, entity);
-      }
+      const entitiesToSave = generated.map((draft) =>
+        manager.create(TournamentMatch, draft),
+      );
+      await manager.save(TournamentMatch, entitiesToSave);
 
       tournament.status = TournamentStatus.IN_PROGRESS;
       await manager.save(Tournament, tournament);
@@ -538,10 +560,10 @@ export class TournamentsService {
               winners,
               savedMatch.round + 1,
             );
-            for (const draft of nextRoundMatches) {
-              const entity = manager.create(TournamentMatch, draft);
-              await manager.save(TournamentMatch, entity);
-            }
+            const nextRoundEntities = nextRoundMatches.map((draft) =>
+              manager.create(TournamentMatch, draft),
+            );
+            await manager.save(TournamentMatch, nextRoundEntities);
           }
         }
       }

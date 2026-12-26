@@ -25,10 +25,10 @@ import { CreateTeamsManualDto } from './dto/create-teams-manual.dto';
 import { CreateTeamsRandomDto } from './dto/create-teams-random.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { RecordMatchResultDto } from './dto/record-match-result.dto';
+import { FilterMatchesQueryDto } from './dto/filter-matches-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @ApiTags('matches')
 @Controller('matches')
@@ -53,10 +53,12 @@ export class MatchesController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar partidas paginadas' })
+  @ApiOperation({
+    summary: 'Listar partidas com filtros, ordenação e paginação',
+  })
   @ApiResponse({ status: 200, description: 'Lista paginada de partidas' })
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.matchesService.findAll(query);
+  findAll(@Query() query: FilterMatchesQueryDto, @CurrentUser() user: User) {
+    return this.matchesService.findAll(query, user);
   }
 
   @Get(':id')

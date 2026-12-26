@@ -15,12 +15,13 @@ import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { FilterUsersQueryDto, UserSortBy } from './dto/filter-users-query.dto';
+import { SortOrder } from '../common/dto/sort-order.enum';
 import { UserPlan, UserProvider, UserRole } from './enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 import {
   buildPaginatedResult,
   type PaginatedResult,
-  type PaginationQueryDto,
 } from '../common/dto/pagination-query.dto';
 
 @Injectable()
@@ -66,18 +67,61 @@ export class UsersService {
   }
 
   async findAll(
-    pagination: PaginationQueryDto = {},
+    filter: FilterUsersQueryDto = {},
   ): Promise<PaginatedResult<User>> {
-    const page = pagination.page ?? 1;
-    const limit = pagination.limit ?? 20;
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 20;
     const skip = (page - 1) * limit;
 
-    const [users, total] = await this.usersRepository.findAndCount({
-      where: { isActive: true, deletedAt: IsNull() },
-      order: { createdAt: 'DESC' },
-      skip,
-      take: limit,
-    });
+    const hasFilters = Boolean(
+      filter.role || filter.plan || filter.search?.trim(),
+    );
+
+    if (!hasFilters) {
+      const sortBy = filter.sortBy ?? UserSortBy.CREATED_AT;
+      const sortOrder = filter.sortOrder ?? SortOrder.DESC;
+
+      const [users, total] = await this.usersRepository.findAndCount({
+        where: { isActive: true, deletedAt: IsNull() },
+        order: { [sortBy]: sortOrder },
+        skip,
+        take: limit,
+      });
+
+      return buildPaginatedResult(users, total, page, limit);
+    }
+
+    const qb = this.usersRepository
+      .createQueryBuilder('user')
+      .where('user.isActive = :isActive', { isActive: true })
+      .andWhere('user.deletedAt IS NULL');
+
+    if (filter.role) {
+      qb.andWhere('user.role = :role', { role: filter.role });
+    }
+    if (filter.plan) {
+      qb.andWhere('user.plan = :plan', { plan: filter.plan });
+    }
+    if (filter.search?.trim()) {
+      const term = `%${filter.search.trim()}%`;
+      qb.andWhere('(user.name ILIKE :term OR user.email ILIKE :term)', {
+        term,
+      });
+    }
+
+    const sortColumnMap: Record<UserSortBy, string> = {
+      [UserSortBy.CREATED_AT]: 'user.createdAt',
+      [UserSortBy.NAME]: 'user.name',
+      [UserSortBy.EMAIL]: 'user.email',
+    };
+    const sortColumn = sortColumnMap[filter.sortBy ?? UserSortBy.CREATED_AT];
+    const sortOrder = filter.sortOrder ?? SortOrder.DESC;
+
+    const [users, total] = await qb
+      .orderBy(sortColumn, sortOrder)
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
 
     return buildPaginatedResult(users, total, page, limit);
   }

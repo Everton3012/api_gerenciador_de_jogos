@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
+import type { RequestWithId } from '../middleware/request-id.middleware';
 
 interface PostgresDriverError {
   code?: string;
@@ -21,7 +22,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<RequestWithId>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
@@ -69,6 +70,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error,
       message,
       path: request.url,
+      requestId: request.requestId,
       timestamp: new Date().toISOString(),
     });
   }

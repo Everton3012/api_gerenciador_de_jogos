@@ -17,6 +17,11 @@ import { CreateMatchDto } from './dto/create-match.dto';
 import { CreateTeamsManualDto } from './dto/create-teams-manual.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { RecordMatchResultDto } from './dto/record-match-result.dto';
+import {
+  FilterMatchesQueryDto,
+  MatchSortBy,
+} from './dto/filter-matches-query.dto';
+import { SortOrder } from '../common/dto/sort-order.enum';
 import { MatchStatus, TeamFormationMode } from './enums';
 import { UserRole } from '../users/enums';
 import { PlansService } from '../plans/plans.service';
@@ -25,7 +30,6 @@ import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 import {
   buildPaginatedResult,
   type PaginatedResult,
-  type PaginationQueryDto,
 } from '../common/dto/pagination-query.dto';
 
 const ALLOWED_STATUS_TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
@@ -148,15 +152,32 @@ export class MatchesService {
   }
 
   async findAll(
-    pagination: PaginationQueryDto = {},
+    filter: FilterMatchesQueryDto = {},
+    currentUser?: User,
   ): Promise<PaginatedResult<Match>> {
-    const page = pagination.page ?? 1;
-    const limit = pagination.limit ?? 20;
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 20;
     const skip = (page - 1) * limit;
 
+    const where: Record<string, unknown> = {};
+    if (filter.gameId) {
+      where.gameId = filter.gameId;
+    }
+    if (filter.status) {
+      where.status = filter.status;
+    }
+    if (filter.mine && currentUser) {
+      where.createdById = currentUser.id;
+    }
+
+    const sortBy = filter.sortBy ?? MatchSortBy.CREATED_AT;
+    const sortOrder = filter.sortOrder ?? SortOrder.DESC;
+
     const [matches, total] = await this.matchesRepository.findAndCount({
+      where,
       relations: MATCH_RELATIONS,
-      order: { createdAt: 'DESC' },
+      relationLoadStrategy: 'query',
+      order: { [sortBy]: sortOrder },
       skip,
       take: limit,
     });
@@ -175,6 +196,7 @@ export class MatchesService {
     const match = await this.matchesRepository.findOne({
       where: { id },
       relations: MATCH_RELATIONS,
+      relationLoadStrategy: 'query',
     });
 
     if (!match) {
@@ -337,21 +359,20 @@ export class MatchesService {
         );
       }
 
-      const createdTeams: Team[] = [];
-      for (const teamDto of createTeamsDto.teams) {
+      const teamsToSave = createTeamsDto.teams.map((teamDto) => {
         const teamPlayers = teamDto.players
           .map((playerId) => playersById.get(playerId))
           .filter((player): player is User => Boolean(player));
 
-        const team = manager.create(Team, {
+        return manager.create(Team, {
           name: teamDto.name,
           match,
           players: teamPlayers,
           score: null,
         });
+      });
 
-        createdTeams.push(await manager.save(Team, team));
-      }
+      const createdTeams = await manager.save(Team, teamsToSave);
 
       match.status = MatchStatus.IN_PROGRESS;
       await manager.save(Match, match);
@@ -425,16 +446,15 @@ export class MatchesService {
         buckets[index % match.teamCount].push(player);
       });
 
-      const createdTeams: Team[] = [];
-      for (let i = 0; i < buckets.length; i++) {
-        const team = manager.create(Team, {
+      const teamsToSave = buckets.map((bucketPlayers, i) =>
+        manager.create(Team, {
           name: `Team ${i + 1}`,
           match,
-          players: buckets[i],
+          players: bucketPlayers,
           score: null,
-        });
-        createdTeams.push(await manager.save(Team, team));
-      }
+        }),
+      );
+      const createdTeams = await manager.save(Team, teamsToSave);
 
       match.status = MatchStatus.IN_PROGRESS;
       await manager.save(Match, match);
@@ -523,9 +543,7 @@ export class MatchesService {
         );
       }
 
-      for (const team of match.teams) {
-        await manager.save(Team, team);
-      }
+      await manager.save(Team, match.teams);
 
       match.isDraw = isDraw;
       match.winnerTeamId = isDraw ? null : leaders[0].id;

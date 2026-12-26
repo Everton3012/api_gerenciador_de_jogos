@@ -14,7 +14,8 @@ import { I18nService } from 'nestjs-i18n';
 import { Game } from './entities/game.entity';
 import { CreateGameDto } from './dto/create-game.dto';
 import { UpdateGameDto } from './dto/update-game.dto';
-import { FilterGamesQueryDto } from './dto/filter-games-query.dto';
+import { FilterGamesQueryDto, GameSortBy } from './dto/filter-games-query.dto';
+import { SortOrder } from '../common/dto/sort-order.enum';
 import { User } from '../users/entities/user.entity';
 import { UserRole } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
@@ -95,8 +96,17 @@ export class GamesService {
       });
     }
 
+    const sortColumnMap: Record<GameSortBy, string> = {
+      [GameSortBy.NAME]: 'game.name',
+      [GameSortBy.CREATED_AT]: 'game.createdAt',
+      [GameSortBy.CATEGORY]: 'game.category',
+      [GameSortBy.MIN_PLAYERS]: 'game.minPlayers',
+    };
+    const sortColumn = sortColumnMap[filter.sortBy ?? GameSortBy.NAME];
+    const sortOrder = filter.sortOrder ?? SortOrder.ASC;
+
     const [games, total] = await qb
-      .orderBy('game.name', 'ASC')
+      .orderBy(sortColumn, sortOrder)
       .skip(skip)
       .take(limit)
       .getManyAndCount();

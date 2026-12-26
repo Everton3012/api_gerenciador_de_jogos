@@ -1,17 +1,19 @@
 # GEMINI.md
 
-Instruções específicas para agentes Gemini / Antigravity neste repositório.
+Instruções específicas para agentes Gemini / Antigravity neste repositório (**Backend NestJS 12** para o frontend **Nuxt**).
 
-A fonte canônica de arquitetura, regras de segurança, banco de dados, cache e convenções está em [AGENTS.md](./AGENTS.md) — leia e siga todas as diretrizes lá definidas antes de editar código.
+A fonte canônica de arquitetura, segurança, banco de dados, cache, contratos OpenAPI e convenções está em [AGENTS.md](./AGENTS.md) — leia-o antes de alterar código. Para retomar contexto rapidamente, consulte também [docs/backend/HANDOFF.md](./docs/backend/HANDOFF.md).
 
-## Skills do Projeto
+## Skills do Projeto (`.agents/skills/`)
 
-- [typeorm-migrations](./.agents/skills/typeorm-migrations/SKILL.md) — criar, ordenar e validar migrações TypeORM/PostgreSQL com segurança.
-- [api-quality-gate](./.agents/skills/api-quality-gate/SKILL.md) — checklist de segurança, cache, i18n e validação de build/lint/testes antes de encerrar uma tarefa.
+- **Arquitetura & Banco:** `nestjs-architecture`, `nestjs-database-typeorm`, `typeorm-migrations`
+- **API & Nuxt:** `nestjs-api-contracts`, `nestjs-nuxt-integration`
+- **Segurança & Performance:** `nestjs-security-owasp`, `nestjs-performance-caching`
+- **Domínio Gamer:** `gaming-domain-library`, `gaming-external-integrations`
+- **Testes, DevOps & Continuidade:** `nestjs-testing-suite`, `nestjs-devops-production`, `nestjs-context-recovery`, `nestjs-module-generator`, `api-quality-gate`
 
 ## Notas de Ambiente (Windows / PowerShell)
 
 - O shell padrão local é Windows PowerShell 5.1: não use `&&`/`||` nem utilitários POSIX (`rm -rf`, `grep`, `head`); use `;` checando `$LASTEXITCODE` e cmdlets do PowerShell.
-- Banco de dev (`5432`) e banco de testes (`5433`) estão definidos em `docker-compose.yml`.
-- Testes unitários (`npm run test`) não dependem de PostgreSQL ativo.
-- Antes de finalizar alterações, execute `npm run lint:check`, `npm run build` e `npm run test -- --coverage`.
+- Runtime exigido: Node.js `>= 24.9.0` (Jest roda via `node --experimental-vm-modules` devido ao ESM do NestJS 12).
+- Gate obrigatório antes de finalizar: `npm run lint:check`, `npm run typecheck`, `npm run build`, `npm run test -- --coverage` e (quando mudar contratos) `npm run contracts:generate`.

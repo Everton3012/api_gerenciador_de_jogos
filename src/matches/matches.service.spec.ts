@@ -95,9 +95,20 @@ describe('MatchesService', () => {
       findOne: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn((_entity, data) => ({ ...data })),
-      save: jest.fn(async (_entity, data) =>
-        Promise.resolve({ id: data.id ?? `id-${Math.random()}`, ...data }),
-      ),
+      save: jest.fn(async (_entity, data) => {
+        if (Array.isArray(data)) {
+          return Promise.resolve(
+            data.map((item) => ({
+              id: item.id ?? `id-${Math.random()}`,
+              ...item,
+            })),
+          );
+        }
+        return Promise.resolve({
+          id: data.id ?? `id-${Math.random()}`,
+          ...data,
+        });
+      }),
     };
     dataSource = {
       transaction: jest.fn(async (cb) => cb(manager)),

@@ -1,0 +1,74 @@
+# Contratos de API e Geração OpenAPI para o Nuxt
+
+## 1. Fonte Única de Verdade (OpenAPI + `openapi-typescript`)
+
+Para evitar divergência manual de tipos entre NestJS e Nuxt, os contratos são gerados diretamente dos controllers e DTOs reais da API:
+
+```powershell
+# Exporta docs/openapi.json (100% offline, sem depender de Postgres)
+npm run openapi:export
+
+# Exporta docs/openapi.json e gera docs/contracts/api.types.d.ts via openapi-typescript
+npm run contracts:generate
+```
+
+- **Especificação OpenAPI:** [docs/openapi.json](../openapi.json) (também servida ao vivo em `GET /api-json` e Swagger UI em `GET /api`).
+- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts).
+- **Guia legível para o front:** [docs/FRONTEND_API_GUIDE.md](../FRONTEND_API_GUIDE.md).
+
+## 2. Padrões Transversais de Contrato
+
+- **Paginação:** `?page=1&limit=20` (`limit` 1..100) → `{ data: T[], meta: { total, page, limit, totalPages } }`.
+- **Ordenação:** `?sortBy=<campo_whitelist>&sortOrder=ASC|DESC`.
+- **Rastreamento:** header `X-Request-Id` retornado em todas as respostas e incluído no JSON de erro (`requestId`).
+- **Idioma:** `?lang=pt-br|en|es`, `Accept-Language` ou `x-lang`.
+- **Validação estrita:** `ValidationPipe` com `whitelist: true` e `forbidNonWhitelisted: true` (campos extras retornam `400`).
+
+## 3. Mapa Completo de Endpoints Reais
+
+### Health
+- `GET /` — Metadata da API
+- `GET /health` — Saúde da API e conectividade PostgreSQL (`200` / `503`)
+
+### Auth (`/auth`)
+- `POST /auth/register` *(10 req/min)* — Cadastro público (`name`, `email`, `password`)
+- `POST /auth/login` *(10 req/min)* — Login local
+- `GET /auth/me` *(JWT)* — Usuário autenticado
+- `POST /auth/refresh` *(20 req/min)* — Rotação de refresh token
+- `POST /auth/logout` — Revogação de refresh token
+- `GET /auth/google`, `GET /auth/facebook`, `GET /auth/discord` (+ `/callback`) — OAuth2 opcional (`302` ou `503`)
+- `POST /auth/oauth/exchange` *(10 req/min)* — Troca one-time code (TTL 60s) por JWT
+
+### Users (`/users`)
+- `GET /users/me`, `PATCH /users/me` (`UpdateProfileDto`), `POST /users/me/change-password` *(JWT)*
+- `GET /users/:id` *(JWT — próprio ou Admin)*
+- `GET /users` (`FilterUsersQueryDto`: `role`, `plan`, `search`, `sortBy`, `sortOrder`, `page`, `limit`), `POST /users`, `PATCH /users/:id`, `PATCH /users/:id/plan`, `DELETE /users/:id` *(Admin)*
+
+### Plans (`/plans`)
+- `GET /plans`, `GET /plans/compare`, `GET /plans/:id` *(Público)*
+- `GET /plans/my-plan`, `GET /plans/upgrade-options` *(JWT)*
+
+### Games (`/games`)
+- `GET /games` (`FilterGamesQueryDto`: `category`, `scoringType`, `search`, `sortBy`, `sortOrder`, `page`, `limit`) *(Público)*
+- `GET /games/:id` *(Público)*
+- `POST /games` *(JWT)*
+- `PATCH /games/:id`, `DELETE /games/:id` *(JWT — criador ou Admin)*
+
+### Library (`/library`)
+- `GET /library` (`FilterLibraryQueryDto`: `status`, `isFavorite`, `platform`, `search`, `sortBy`, `sortOrder`, `page`, `limit`) *(JWT — isolado por `userId`)*
+- `POST /library`, `GET /library/:id`, `PATCH /library/:id`, `DELETE /library/:id` *(JWT — isolado por `userId`)*
+
+### Matches (`/matches`)
+- `GET /matches` (`FilterMatchesQueryDto`: `gameId`, `status`, `mine`, `sortBy`, `sortOrder`, `page`, `limit`) *(JWT)*
+- `POST /matches`, `GET /matches/:id` *(JWT)*
+- `PATCH /matches/:id`, `DELETE /matches/:id`, `POST /matches/:id/teams`, `POST /matches/:id/teams/random`, `POST /matches/:id/result` *(JWT — dono ou Admin)*
+
+### Tournaments (`/tournaments`)
+- `GET /tournaments` (`FilterTournamentsQueryDto`: `gameId`, `format`, `status`, `search`, `sortBy`, `sortOrder`, `page`, `limit`) *(Público)*
+- `GET /tournaments/:id`, `GET /tournaments/:id/standings` *(Público)*
+- `POST /tournaments`, `POST /tournaments/:id/participants` *(JWT)*
+- `PATCH /tournaments/:id`, `DELETE /tournaments/:id`, `DELETE /tournaments/:id/participants/:participantId`, `POST /tournaments/:id/start`, `POST /tournaments/:id/matches/:matchId/result` *(JWT — dono ou Admin)*
+
+### Statistics (`/statistics`)
+- `GET /statistics/me` *(JWT — resumo de biblioteca, partidas, torneios e uso do plano)*
+- `GET /statistics/me/advanced` *(JWT + feature `advancedStats` — detalhamento por categoria e por jogo)*

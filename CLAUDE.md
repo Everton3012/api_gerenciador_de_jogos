@@ -1,17 +1,19 @@
 # CLAUDE.md
 
-Instruções rápidas para Claude Code neste repositório.
+Instruções rápidas para Claude Code neste repositório (**Backend NestJS 12** para o frontend **Nuxt**).
 
-A fonte canônica de arquitetura, regras de segurança, banco de dados, cache e convenções está em [AGENTS.md](./AGENTS.md). Leia-o antes de fazer alterações estruturais.
+A fonte canônica de regras e arquitetura está em [AGENTS.md](./AGENTS.md) e o resumo operacional atual em [docs/backend/HANDOFF.md](./docs/backend/HANDOFF.md).
 
 ## Comandos Principais
 
 ```bash
 npm install
 npm run start:dev
-npm run build
+npm run typecheck
 npm run lint:check
+npm run build
 npm run test -- --coverage
+npm run contracts:generate
 npm run test:e2e
 npm run migration:run
 npm run migration:revert
@@ -20,10 +22,9 @@ npm run migration:show
 
 ## Armadilhas Conhecidas
 
-- **`cache-manager` v7 usa TTL em milissegundos** (não segundos). Sempre importe `CACHE_KEYS` e `CACHE_TTL_MS` de `src/common/constants/cache.constants.ts`.
-- **Nunca use `CacheInterceptor` padrão** em rotas autenticadas por usuário.
-- **Nunca retorne `SELECT u.*` raw** da tabela `users` (vaza hash `password`).
-- **i18n case-sensitive em Linux:** pastas são minúsculas (`pt-br`, `en`, `es`) e `nest-cli.json` copia `i18n/**/*` para `dist/`.
-- **OAuth2 é opcional:** strategies só são registradas quando `*_CLIENT_ID`, `*_CLIENT_SECRET` e `*_CALLBACK_URL` estão preenchidos.
-- **Testes E2E exigem banco isolado** (`api_jogos_test` / porta `5433`). Nunca rode contra o banco de dev.
-- **Skills de apoio:** `.agents/skills/typeorm-migrations/SKILL.md` e `.agents/skills/api-quality-gate/SKILL.md`.
+- **NestJS 12 é ESM:** Node `>= 24.9.0` obrigatório; use os scripts `npm run test*` (já incluem `--experimental-vm-modules`).
+- **`cache-manager` v7 usa TTL em milissegundos:** centralizado em `src/common/constants/cache.constants.ts`.
+- **Nunca use `CacheInterceptor` padrão** em rotas autenticadas por usuário nem `SELECT u.*` em `users`.
+- **Separação catálogo vs biblioteca pessoal:** `games` é global; `library` (`user_games`) é estritamente isolada por `userId`.
+- **Contratos Nuxt:** após alterar DTOs/controllers, rode `npm run contracts:generate` para sincronizar `docs/openapi.json` e `docs/contracts/api.types.d.ts`.
+- **Skills de apoio:** 14 skills operacionais em `.agents/skills/`.

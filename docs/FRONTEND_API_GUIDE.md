@@ -9,7 +9,7 @@ Documentação prática para integração do frontend com a **API Gerenciador de
 | Item | Valor padrão (dev) |
 |---|---|
 | Base URL | `http://localhost:3000` |
-| Swagger (OpenAPI UI) | `http://localhost:3000/api` |
+| Swagger (OpenAPI UI) | `http://localhost:3000/api` (`GET /api-json` / `docs/openapi.json` / `docs/contracts/api.types.d.ts`) |
 | Healthcheck | `GET /health` |
 | CORS | Liberado para `CORS_ORIGIN` (padrão inclui `localhost:3000`, `localhost:3001`, `localhost:5173`) com `credentials: true` |
 | Rate Limit | `100` requisições por `60s` por IP (`429 Too Many Requests` se exceder) |
@@ -59,6 +59,7 @@ Listagens (`GET /users`, `GET /games`, `GET /matches`, `GET /tournaments`) aceit
   "error": "Bad Request",
   "message": "Mensagem traduzida no idioma solicitado",
   "path": "/matches",
+  "requestId": "9f1c2d3e-...",
   "timestamp": "2026-12-25T23:30:00.000Z"
 }
 ```
@@ -462,7 +463,30 @@ cancelled          → (terminal)
 
 ---
 
-## 10. Tipos TypeScript (Prontos para o Frontend)
+## 10. Biblioteca Pessoal (`/library`) e Estatísticas (`/statistics`)
+
+> Todos os endpoints abaixo exigem `Authorization: Bearer <access_token>` e isolam estritamente os dados por `userId` do usuário logado.
+
+### Biblioteca Pessoal (`/library`)
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/library` | Lista paginada com filtros `status` (`wishlist`, `backlog`, `playing`, `completed`, `dropped`), `isFavorite`, `platform`, `search`, `sortBy`, `sortOrder` |
+| `POST` | `/library` | Adiciona um jogo de `/games` à biblioteca pessoal (`gameId`, `status?`, `platform?`, `personalRating?` 1..5, `playtimeMinutes?`, `progressPercent?` 0..100, `isFavorite?`, `notes?`) |
+| `GET` | `/library/:id` | Detalhes do item na biblioteca pessoal |
+| `PATCH` | `/library/:id` | Atualiza status, progresso, nota, tempo de jogo, favorito ou notas |
+| `DELETE` | `/library/:id` | Remove o jogo da biblioteca pessoal (`204 No Content`) |
+
+### Estatísticas (`/statistics`)
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/statistics/me` | Resumo geral: biblioteca (total, favoritos, tempo total, média de notas, contagem por status), partidas (criadas, participadas, finalizadas, vitórias, empates, derrotas, winRate), torneios e uso mensal do plano |
+| `GET` | `/statistics/me/advanced` | Quebra detalhada por categoria e por jogo (**requer feature `advancedStats` — planos Pro/Enterprise**, retorna `403` nos demais) |
+
+> Para tipos TypeScript sempre sincronizados com o backend no Nuxt, importe diretamente `docs/contracts/api.types.d.ts` (gerado via `npm run contracts:generate`) e consulte [docs/backend/NUXT_INTEGRATION.md](./backend/NUXT_INTEGRATION.md).
+
+---
+
+## 11. Tipos TypeScript (Prontos para o Frontend)
 
 ```ts
 export type UserRole = 'user' | 'admin';

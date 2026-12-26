@@ -27,13 +27,13 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ChangePlanDto } from './dto/change-plan.dto';
+import { FilterUsersQueryDto } from './dto/filter-users-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from './entities/user.entity';
 import { UserPlan, UserRole } from './enums';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @ApiTags('users')
 @Controller('users')
@@ -73,7 +73,7 @@ export class UsersController {
   })
   @ApiResponse({ status: 401, description: 'Não autenticado' })
   @ApiResponse({ status: 403, description: 'Sem permissão' })
-  findAll(@Query() query: PaginationQueryDto) {
+  findAll(@Query() query: FilterUsersQueryDto) {
     return this.usersService.findAll(query);
   }
 

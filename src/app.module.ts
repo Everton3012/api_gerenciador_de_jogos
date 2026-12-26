@@ -1,4 +1,9 @@
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -11,14 +16,21 @@ import { AuthModule } from './auth/auth.module';
 import { PlansModule } from './plans/plans.module';
 import { I18nConfigModule } from './i18n/i18n.module';
 import { GamesModule } from './games/games.module';
+import { LibraryModule } from './library/library.module';
 import { MatchesModule } from './matches/matches.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
+import { StatisticsModule } from './statistics/statistics.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { CACHE_TTL_MS } from './common/constants/cache.constants';
+import { validateEnv } from './config/env.validation';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+    }),
     I18nConfigModule,
     DatabaseModule,
     CacheModule.register({
@@ -42,8 +54,10 @@ import { CACHE_TTL_MS } from './common/constants/cache.constants';
     AuthModule,
     PlansModule,
     GamesModule,
+    LibraryModule,
     MatchesModule,
     TournamentsModule,
+    StatisticsModule,
   ],
   controllers: [AppController],
   providers: [
@@ -58,4 +72,10 @@ import { CACHE_TTL_MS } from './common/constants/cache.constants';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(RequestIdMiddleware)
+      .forRoutes({ path: '*path', method: RequestMethod.ALL });
+  }
+}

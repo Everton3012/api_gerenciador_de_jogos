@@ -1,0 +1,3114 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "API operacional"
+          }
+        },
+        "summary": "Informações básicas da API",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "AppController_checkHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "API e banco saudáveis"
+          },
+          "503": {
+            "description": "Banco de dados indisponível"
+          }
+        },
+        "summary": "Verificar saúde da API e do banco de dados",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuário criado com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email já existe"
+          }
+        },
+        "summary": "Registrar novo usuário",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login realizado com sucesso"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Credenciais inválidas"
+          }
+        },
+        "summary": "Login com email e senha",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/google": {
+      "get": {
+        "operationId": "AuthController_googleAuth",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para Google OAuth"
+          },
+          "503": {
+            "description": "Google OAuth não configurado"
+          }
+        },
+        "summary": "Iniciar login com Google (opcional via env)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/google/callback": {
+      "get": {
+        "operationId": "AuthController_googleAuthCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para frontend com código temporário de troca"
+          }
+        },
+        "summary": "Callback do Google OAuth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/facebook": {
+      "get": {
+        "operationId": "AuthController_facebookAuth",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para Facebook OAuth"
+          },
+          "503": {
+            "description": "Facebook OAuth não configurado"
+          }
+        },
+        "summary": "Iniciar login com Facebook (opcional via env)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/facebook/callback": {
+      "get": {
+        "operationId": "AuthController_facebookAuthCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para frontend com código temporário de troca"
+          }
+        },
+        "summary": "Callback do Facebook OAuth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/discord": {
+      "get": {
+        "operationId": "AuthController_discordAuth",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para Discord OAuth"
+          },
+          "503": {
+            "description": "Discord OAuth não configurado"
+          }
+        },
+        "summary": "Iniciar login com Discord (opcional via env)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/discord/callback": {
+      "get": {
+        "operationId": "AuthController_discordAuthCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redireciona para frontend com código temporário de troca"
+          }
+        },
+        "summary": "Callback do Discord OAuth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/oauth/exchange": {
+      "post": {
+        "operationId": "AuthController_exchangeOAuthCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthExchangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tokens emitidos com sucesso"
+          },
+          "401": {
+            "description": "Código inválido ou expirado"
+          }
+        },
+        "summary": "Trocar código temporário OAuth por tokens JWT",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "operationId": "AuthController_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dados do usuário"
+          },
+          "401": {
+            "description": "Não autorizado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter dados do usuário autenticado",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token renovado com sucesso"
+          },
+          "401": {
+            "description": "Token inválido ou revogado"
+          }
+        },
+        "summary": "Renovar access token usando refresh token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logout realizado com sucesso"
+          }
+        },
+        "summary": "Revogar refresh token (logout)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/users": {
+      "post": {
+        "operationId": "UsersController_create",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuário criado com sucesso"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Não autenticado"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "409": {
+            "description": "Email já existe"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar um novo usuário (Admin)",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "operationId": "UsersController_findAll",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "admin"
+              ]
+            }
+          },
+          {
+            "name": "plan",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "free",
+                "basic",
+                "pro",
+                "enterprise"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Busca parcial por nome ou email",
+            "schema": {
+              "example": "joao",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "name",
+                "email"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "DESC",
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de usuários retornada com sucesso"
+          },
+          "401": {
+            "description": "Não autenticado"
+          },
+          "403": {
+            "description": "Sem permissão"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar todos os usuários paginados (Admin)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me": {
+      "get": {
+        "operationId": "UsersController_getProfile",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfil do usuário retornado com sucesso"
+          },
+          "401": {
+            "description": "Não autenticado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter perfil do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      },
+      "patch": {
+        "operationId": "UsersController_updateProfile",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil atualizado com sucesso"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Não autenticado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar perfil do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "UsersController_findOne",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuário encontrado"
+          },
+          "401": {
+            "description": "Não autenticado"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Usuário não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Buscar usuário por ID (Admin ou próprio usuário)",
+        "tags": [
+          "users"
+        ]
+      },
+      "patch": {
+        "operationId": "UsersController_update",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Usuário atualizado com sucesso"
+          },
+          "401": {
+            "description": "Não autenticado"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Usuário não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar usuário por ID (Admin)",
+        "tags": [
+          "users"
+        ]
+      },
+      "delete": {
+        "operationId": "UsersController_remove",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Usuário deletado com sucesso"
+          },
+          "401": {
+            "description": "Não autenticado"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Usuário não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deletar usuário (soft delete, Admin)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/me/change-password": {
+      "post": {
+        "operationId": "UsersController_changePassword",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Senha alterada com sucesso"
+          },
+          "400": {
+            "description": "Senha atual incorreta"
+          },
+          "401": {
+            "description": "Não autenticado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Alterar senha do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/{id}/plan": {
+      "patch": {
+        "operationId": "UsersController_changePlan",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plano alterado com sucesso"
+          },
+          "400": {
+            "description": "Usuário já está nesse plano"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Usuário não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Alterar plano do usuário (Admin)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/plans": {
+      "get": {
+        "operationId": "PlansController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Lista de planos"
+          }
+        },
+        "summary": "Listar todos os planos disponíveis",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/compare": {
+      "get": {
+        "operationId": "PlansController_comparePlans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Comparação de planos"
+          }
+        },
+        "summary": "Comparar todos os planos",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/my-plan": {
+      "get": {
+        "operationId": "PlansController_getMyPlan",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Plano do usuário"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter plano, limites e uso do usuário autenticado",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/upgrade-options": {
+      "get": {
+        "operationId": "PlansController_getUpgradeOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Planos disponíveis para upgrade"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter opções de upgrade disponíveis",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/{id}": {
+      "get": {
+        "operationId": "PlansController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do plano"
+          },
+          "404": {
+            "description": "Plano não encontrado"
+          }
+        },
+        "summary": "Obter detalhes de um plano específico",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/games": {
+      "post": {
+        "operationId": "GamesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Jogo cadastrado com sucesso"
+          },
+          "400": {
+            "description": "Regras ou faixas inválidas"
+          },
+          "409": {
+            "description": "Slug já está em uso"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cadastrar um novo jogo ou modalidade",
+        "tags": [
+          "games"
+        ]
+      },
+      "get": {
+        "operationId": "GamesController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sport",
+                "esport",
+                "board",
+                "card",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "scoringType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "points",
+                "goals",
+                "rounds",
+                "sets",
+                "win_loss"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Busca parcial por nome ou descrição",
+            "schema": {
+              "example": "futebol",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "name",
+              "type": "string",
+              "enum": [
+                "name",
+                "createdAt",
+                "category",
+                "minPlayers"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "ASC",
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de jogos"
+          }
+        },
+        "summary": "Listar jogos e modalidades com filtros e paginação",
+        "tags": [
+          "games"
+        ]
+      }
+    },
+    "/games/{id}": {
+      "get": {
+        "operationId": "GamesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do jogo"
+          },
+          "404": {
+            "description": "Jogo não encontrado"
+          }
+        },
+        "summary": "Obter detalhes de um jogo",
+        "tags": [
+          "games"
+        ]
+      },
+      "patch": {
+        "operationId": "GamesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGameDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Jogo atualizado com sucesso"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Jogo não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar jogo ou modalidade (criador ou Admin)",
+        "tags": [
+          "games"
+        ]
+      },
+      "delete": {
+        "operationId": "GamesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Jogo removido com sucesso"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Jogo não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover jogo (soft delete, criador ou Admin)",
+        "tags": [
+          "games"
+        ]
+      }
+    },
+    "/library": {
+      "post": {
+        "operationId": "LibraryController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddToLibraryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Jogo adicionado à biblioteca"
+          },
+          "404": {
+            "description": "Jogo não encontrado no catálogo"
+          },
+          "409": {
+            "description": "Jogo já está na biblioteca"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adicionar um jogo à biblioteca pessoal",
+        "tags": [
+          "library"
+        ]
+      },
+      "get": {
+        "operationId": "LibraryController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "wishlist",
+                "backlog",
+                "playing",
+                "completed",
+                "dropped"
+              ]
+            }
+          },
+          {
+            "name": "isFavorite",
+            "required": false,
+            "in": "query",
+            "description": "Filtrar apenas jogos favoritos",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "PC",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Busca parcial pelo nome do jogo",
+            "schema": {
+              "example": "valorant",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "updatedAt",
+              "type": "string",
+              "enum": [
+                "updatedAt",
+                "createdAt",
+                "personalRating",
+                "playtimeMinutes",
+                "progressPercent"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "DESC",
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada da biblioteca"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar biblioteca pessoal (backlog, wishlist, playing, completed)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/library/{id}": {
+      "get": {
+        "operationId": "LibraryController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item da biblioteca"
+          },
+          "404": {
+            "description": "Item não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter um item da biblioteca pessoal",
+        "tags": [
+          "library"
+        ]
+      },
+      "patch": {
+        "operationId": "LibraryController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLibraryItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item atualizado com sucesso"
+          },
+          "404": {
+            "description": "Item não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar status, progresso, nota ou tempo de jogo na biblioteca",
+        "tags": [
+          "library"
+        ]
+      },
+      "delete": {
+        "operationId": "LibraryController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Item removido da biblioteca"
+          },
+          "404": {
+            "description": "Item não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover jogo da biblioteca pessoal",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/matches": {
+      "post": {
+        "operationId": "MatchesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Partida criada com sucesso"
+          },
+          "400": {
+            "description": "Dados inválidos para o jogo"
+          },
+          "401": {
+            "description": "Não autorizado"
+          },
+          "403": {
+            "description": "Limite mensal do plano atingido"
+          },
+          "404": {
+            "description": "Jogo não encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar uma nova partida validando regras do jogo",
+        "tags": [
+          "matches"
+        ]
+      },
+      "get": {
+        "operationId": "MatchesController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "gameId",
+            "required": false,
+            "in": "query",
+            "description": "Filtrar por UUID do jogo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "waiting_teams",
+                "in_progress",
+                "finished"
+              ]
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Se true, retorna apenas partidas criadas pelo usuário autenticado",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "status"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "DESC",
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de partidas"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar partidas com filtros, ordenação e paginação",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/matches/{id}": {
+      "get": {
+        "operationId": "MatchesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes da partida"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter detalhes de uma partida",
+        "tags": [
+          "matches"
+        ]
+      },
+      "patch": {
+        "operationId": "MatchesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Partida atualizada"
+          },
+          "400": {
+            "description": "Transição de status inválida"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar status da partida (dono ou Admin)",
+        "tags": [
+          "matches"
+        ]
+      },
+      "delete": {
+        "operationId": "MatchesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Partida removida"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover uma partida (dono ou Admin)",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/matches/{id}/teams": {
+      "post": {
+        "operationId": "MatchesController_createTeamsManual",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTeamsManualDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Equipes criadas com sucesso"
+          },
+          "400": {
+            "description": "Validação falhou"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar equipes manualmente (dono ou Admin)",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/matches/{id}/teams/random": {
+      "post": {
+        "operationId": "MatchesController_createTeamsRandom",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTeamsRandomDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Equipes criadas aleatoriamente"
+          },
+          "400": {
+            "description": "Validação falhou"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar equipes aleatoriamente (dono ou Admin)",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/matches/{id}/result": {
+      "post": {
+        "operationId": "MatchesController_recordResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMatchResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado registrado com sucesso"
+          },
+          "400": {
+            "description": "Placar inválido, empate proibido ou partida fora de andamento"
+          },
+          "403": {
+            "description": "Sem permissão"
+          },
+          "404": {
+            "description": "Partida não encontrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar placar e encerrar a partida (dono ou Admin)",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
+    "/tournaments": {
+      "post": {
+        "operationId": "TournamentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTournamentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Campeonato criado com sucesso"
+          },
+          "403": {
+            "description": "Limite mensal do plano ou knockoutMode indisponível"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar um novo campeonato",
+        "tags": [
+          "tournaments"
+        ]
+      },
+      "get": {
+        "operationId": "TournamentsController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "gameId",
+            "required": false,
+            "in": "query",
+            "description": "Filtrar por UUID do jogo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "league",
+                "knockout"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "registration_open",
+                "in_progress",
+                "finished",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Busca parcial por nome ou descrição",
+            "schema": {
+              "example": "copa",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "name",
+                "startDate"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "DESC",
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de campeonatos"
+          }
+        },
+        "summary": "Listar campeonatos com filtros e paginação",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}": {
+      "get": {
+        "operationId": "TournamentsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhes do campeonato"
+          },
+          "404": {
+            "description": "Campeonato não encontrado"
+          }
+        },
+        "summary": "Obter detalhes, inscritos e confrontos do campeonato",
+        "tags": [
+          "tournaments"
+        ]
+      },
+      "patch": {
+        "operationId": "TournamentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTournamentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Campeonato atualizado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar campeonato (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      },
+      "delete": {
+        "operationId": "TournamentsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Campeonato removido"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover campeonato (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/standings": {
+      "get": {
+        "operationId": "TournamentsController_getStandings",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Classificação atualizada"
+          }
+        },
+        "summary": "Obter tabela de classificação do campeonato",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/participants": {
+      "post": {
+        "operationId": "TournamentsController_addParticipant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddParticipantDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Participante inscrito"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inscrever participante no campeonato",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/participants/{participantId}": {
+      "delete": {
+        "operationId": "TournamentsController_removeParticipant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Participante removido"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover participante (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/start": {
+      "post": {
+        "operationId": "TournamentsController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campeonato iniciado e chaveamento/tabela gerados"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Iniciar campeonato e gerar confrontos (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/matches/{matchId}/result": {
+      "post": {
+        "operationId": "TournamentsController_recordMatchResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "matchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTournamentMatchResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado registrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar placar de confronto do campeonato (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/statistics/me": {
+      "get": {
+        "operationId": "StatisticsController_getMyOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resumo de estatísticas do usuário"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter resumo estatístico pessoal (biblioteca, partidas e torneios)",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/statistics/me/advanced": {
+      "get": {
+        "operationId": "StatisticsController_getMyAdvancedStats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Estatísticas avançadas detalhadas"
+          },
+          "403": {
+            "description": "Feature advancedStats não disponível no plano atual"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Obter estatísticas avançadas por jogo e categoria (requer feature advancedStats)",
+        "tags": [
+          "statistics"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "API Gerenciador de Jogos",
+    "description": "API REST SaaS para gerenciamento de jogos, biblioteca pessoal, partidas, campeonatos e estatísticas multi-modalidades, pronta para integração com Nuxt.",
+    "version": "1.1.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Status e healthcheck da aplicação"
+    },
+    {
+      "name": "auth",
+      "description": "Autenticação local (JWT + refresh) e OAuth2 opcional"
+    },
+    {
+      "name": "users",
+      "description": "Gerenciamento de usuários e perfil"
+    },
+    {
+      "name": "plans",
+      "description": "Planos SaaS, limites e comparação"
+    },
+    {
+      "name": "games",
+      "description": "Catálogo global e regras de jogos e modalidades"
+    },
+    {
+      "name": "library",
+      "description": "Biblioteca pessoal do usuário (backlog, wishlist, progresso, notas e tempo de jogo)"
+    },
+    {
+      "name": "matches",
+      "description": "Partidas, formação de equipes e placares"
+    },
+    {
+      "name": "tournaments",
+      "description": "Campeonatos (pontos corridos e mata-mata), inscrições e classificação"
+    },
+    {
+      "name": "statistics",
+      "description": "Estatísticas pessoais e avançadas (SaaS)"
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Servidor Local"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "name": "JWT",
+        "description": "Token JWT de acesso",
+        "in": "header"
+      }
+    },
+    "schemas": {
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "João Silva"
+          },
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "SenhaSegura123!"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "password"
+        ]
+      },
+      "AuthResponseDto": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "user"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "SenhaSegura123!"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "OAuthExchangeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código temporário recebido no callback OAuth",
+            "example": "b1f2c3d4-e5f6-7890-abcd-ef1234567890"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "RefreshTokenDto": {
+        "type": "object",
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "description": "Refresh token",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          }
+        },
+        "required": [
+          "refresh_token"
+        ]
+      },
+      "CreateUserDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "João Silva"
+          },
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "SenhaSegura123!"
+          },
+          "provider": {
+            "type": "string",
+            "example": "local",
+            "enum": [
+              "local",
+              "google",
+              "facebook",
+              "discord"
+            ]
+          },
+          "providerId": {
+            "type": "string",
+            "example": "1234567890"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "example": "https://example.com/avatar.jpg"
+          },
+          "emailVerified": {
+            "type": "boolean",
+            "example": false
+          },
+          "role": {
+            "type": "string",
+            "example": "user",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "plan": {
+            "type": "string",
+            "example": "free",
+            "enum": [
+              "free",
+              "basic",
+              "pro",
+              "enterprise"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ]
+      },
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "João Silva"
+          },
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "example": "https://example.com/avatar.jpg"
+          }
+        }
+      },
+      "UpdateUserDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "João Silva"
+          },
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "example": "https://example.com/avatar.jpg"
+          },
+          "emailVerified": {
+            "type": "boolean",
+            "example": false
+          },
+          "role": {
+            "type": "string",
+            "example": "user",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "plan": {
+            "type": "string",
+            "example": "free",
+            "enum": [
+              "free",
+              "basic",
+              "pro",
+              "enterprise"
+            ]
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      },
+      "ChangePasswordDto": {
+        "type": "object",
+        "properties": {
+          "oldPassword": {
+            "type": "string",
+            "example": "SenhaAntiga123!",
+            "description": "Senha atual do usuário"
+          },
+          "newPassword": {
+            "type": "string",
+            "example": "NovaSenha456!",
+            "description": "Nova senha (mínimo 6 caracteres)"
+          }
+        },
+        "required": [
+          "oldPassword",
+          "newPassword"
+        ]
+      },
+      "ChangePlanDto": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "basic",
+              "pro",
+              "enterprise"
+            ],
+            "example": "pro"
+          }
+        },
+        "required": [
+          "plan"
+        ]
+      },
+      "CreateGameDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Beach Tennis",
+            "description": "Nome do jogo"
+          },
+          "slug": {
+            "type": "string",
+            "example": "beach-tennis",
+            "description": "Slug único (gerado automaticamente se omitido)"
+          },
+          "description": {
+            "type": "string",
+            "example": "Partidas em duplas na areia",
+            "description": "Descrição da modalidade"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "sport",
+              "esport",
+              "board",
+              "card",
+              "other"
+            ],
+            "example": "sport"
+          },
+          "scoringType": {
+            "type": "string",
+            "enum": [
+              "points",
+              "goals",
+              "rounds",
+              "sets",
+              "win_loss"
+            ],
+            "example": "sets"
+          },
+          "minPlayers": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "maxPlayers": {
+            "type": "number",
+            "example": 4,
+            "default": 20,
+            "minimum": 2
+          },
+          "minTeams": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "maxTeams": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "allowDraw": {
+            "type": "boolean",
+            "example": false,
+            "default": true
+          },
+          "rules": {
+            "type": "object",
+            "example": {
+              "setsToWin": 2,
+              "tieBreakAt": 6
+            },
+            "description": "Regras customizadas em JSON"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "scoringType"
+        ]
+      },
+      "UpdateGameDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Beach Tennis",
+            "description": "Nome do jogo"
+          },
+          "slug": {
+            "type": "string",
+            "example": "beach-tennis",
+            "description": "Slug único (gerado automaticamente se omitido)"
+          },
+          "description": {
+            "type": "string",
+            "example": "Partidas em duplas na areia",
+            "description": "Descrição da modalidade"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "sport",
+              "esport",
+              "board",
+              "card",
+              "other"
+            ],
+            "example": "sport"
+          },
+          "scoringType": {
+            "type": "string",
+            "enum": [
+              "points",
+              "goals",
+              "rounds",
+              "sets",
+              "win_loss"
+            ],
+            "example": "sets"
+          },
+          "minPlayers": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "maxPlayers": {
+            "type": "number",
+            "example": 4,
+            "default": 20,
+            "minimum": 2
+          },
+          "minTeams": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "maxTeams": {
+            "type": "number",
+            "example": 2,
+            "default": 2,
+            "minimum": 2
+          },
+          "allowDraw": {
+            "type": "boolean",
+            "example": false,
+            "default": true
+          },
+          "rules": {
+            "type": "object",
+            "example": {
+              "setsToWin": 2,
+              "tieBreakAt": 6
+            },
+            "description": "Regras customizadas em JSON"
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true
+          }
+        }
+      },
+      "AddToLibraryDto": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "UUID do jogo no catálogo global (/games)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "wishlist",
+              "backlog",
+              "playing",
+              "completed",
+              "dropped"
+            ],
+            "default": "backlog"
+          },
+          "platform": {
+            "type": "string",
+            "example": "PC",
+            "description": "Plataforma ou local onde o usuário joga"
+          },
+          "personalRating": {
+            "type": "number",
+            "example": 5,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "playtimeMinutes": {
+            "type": "number",
+            "example": 120,
+            "minimum": 0
+          },
+          "progressPercent": {
+            "type": "number",
+            "example": 45,
+            "minimum": 0,
+            "maximum": 100
+          },
+          "isFavorite": {
+            "type": "boolean",
+            "example": true,
+            "default": false
+          },
+          "notes": {
+            "type": "string",
+            "example": "Excelente para jogar em equipe às quintas"
+          }
+        },
+        "required": [
+          "gameId"
+        ]
+      },
+      "UpdateLibraryItemDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "wishlist",
+              "backlog",
+              "playing",
+              "completed",
+              "dropped"
+            ],
+            "default": "backlog"
+          },
+          "platform": {
+            "type": "string",
+            "example": "PC",
+            "description": "Plataforma ou local onde o usuário joga"
+          },
+          "personalRating": {
+            "type": "number",
+            "example": 5,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "playtimeMinutes": {
+            "type": "number",
+            "example": 120,
+            "minimum": 0
+          },
+          "progressPercent": {
+            "type": "number",
+            "example": 45,
+            "minimum": 0,
+            "maximum": 100
+          },
+          "isFavorite": {
+            "type": "boolean",
+            "example": true,
+            "default": false
+          },
+          "notes": {
+            "type": "string",
+            "example": "Excelente para jogar em equipe às quintas"
+          }
+        }
+      },
+      "CreateMatchDto": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "UUID do jogo cadastrado em /games"
+          },
+          "teamFormationMode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "random"
+            ],
+            "example": "manual",
+            "description": "Modo de formação de equipes"
+          },
+          "teamCount": {
+            "type": "number",
+            "example": 2,
+            "description": "Número de equipes",
+            "minimum": 2,
+            "maximum": 20
+          },
+          "players": {
+            "example": [
+              "uuid-user1",
+              "uuid-user2",
+              "uuid-user3",
+              "uuid-user4"
+            ],
+            "description": "Lista de IDs únicos dos jogadores",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "gameId",
+          "teamFormationMode",
+          "teamCount",
+          "players"
+        ]
+      },
+      "UpdateMatchDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "waiting_teams",
+              "in_progress",
+              "finished"
+            ],
+            "example": "in_progress",
+            "description": "Status da partida"
+          }
+        }
+      },
+      "TeamDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Time A",
+            "description": "Nome da equipe"
+          },
+          "players": {
+            "example": [
+              "uuid-user1",
+              "uuid-user2"
+            ],
+            "description": "IDs dos jogadores",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "players"
+        ]
+      },
+      "CreateTeamsManualDto": {
+        "type": "object",
+        "properties": {
+          "teams": {
+            "description": "Lista de equipes com seus jogadores",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamDto"
+            }
+          }
+        },
+        "required": [
+          "teams"
+        ]
+      },
+      "CreateTeamsRandomDto": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "string",
+            "example": "abc123",
+            "description": "Seed para reproduzir resultado (opcional)"
+          }
+        }
+      },
+      "TeamScoreDto": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "UUID da equipe"
+          },
+          "score": {
+            "type": "number",
+            "example": 3,
+            "description": "Pontuação final da equipe"
+          }
+        },
+        "required": [
+          "teamId",
+          "score"
+        ]
+      },
+      "RecordMatchResultDto": {
+        "type": "object",
+        "properties": {
+          "scores": {
+            "description": "Placar final de todas as equipes da partida",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamScoreDto"
+            }
+          }
+        },
+        "required": [
+          "scores"
+        ]
+      },
+      "CreateTournamentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Copa Society Verão 2027"
+          },
+          "description": {
+            "type": "string",
+            "example": "Campeonato de pontos corridos entre amigos"
+          },
+          "gameId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "UUID do jogo cadastrado em /games"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "league",
+              "knockout"
+            ],
+            "default": "league"
+          },
+          "maxParticipants": {
+            "type": "number",
+            "example": 16,
+            "default": 16,
+            "minimum": 2,
+            "maximum": 128
+          },
+          "pointsForWin": {
+            "type": "number",
+            "example": 3,
+            "default": 3
+          },
+          "pointsForDraw": {
+            "type": "number",
+            "example": 1,
+            "default": 1
+          },
+          "pointsForLoss": {
+            "type": "number",
+            "example": 0,
+            "default": 0
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2027-01-10T18:00:00.000Z"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2027-01-20T22:00:00.000Z"
+          }
+        },
+        "required": [
+          "name",
+          "gameId"
+        ]
+      },
+      "UpdateTournamentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Copa Society Verão 2027 - Edição Especial"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "registration_open",
+              "in_progress",
+              "finished",
+              "cancelled"
+            ]
+          },
+          "maxParticipants": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 128
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          }
+        }
+      },
+      "AddParticipantDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Time Relâmpago",
+            "description": "Nome do participante ou equipe"
+          },
+          "userId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000",
+            "description": "UUID opcional do usuário associado"
+          },
+          "seed": {
+            "type": "number",
+            "example": 1,
+            "description": "Seed opcional para ordenação em mata-mata"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "RecordTournamentMatchResultDto": {
+        "type": "object",
+        "properties": {
+          "scoreA": {
+            "type": "number",
+            "example": 2,
+            "minimum": 0
+          },
+          "scoreB": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "scoreA",
+          "scoreB"
+        ]
+      }
+    }
+  }
+}
