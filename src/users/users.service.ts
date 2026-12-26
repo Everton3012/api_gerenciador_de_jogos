@@ -169,6 +169,8 @@ export class UsersService {
         'plan',
         'isActive',
         'emailVerified',
+        'createdAt',
+        'updatedAt',
       ],
     });
   }

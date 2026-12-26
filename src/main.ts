@@ -7,32 +7,8 @@ import {
 import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { resolveCorsOrigins } from './config/cors.config';
 import { buildSwaggerConfig } from './config/swagger.config';
-
-function resolveCorsOrigins(): string[] {
-  const configured = process.env.CORS_ORIGIN;
-  if (configured?.trim()) {
-    return configured
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
-  }
-
-  const origins = [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:5173',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:3001',
-    'http://127.0.0.1:5173',
-  ];
-
-  if (process.env.FRONTEND_URL?.trim()) {
-    origins.push(process.env.FRONTEND_URL.trim());
-  }
-
-  return Array.from(new Set(origins));
-}
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -41,8 +17,15 @@ async function bootstrap() {
   app.enableShutdownHooks();
   app.use(helmet());
 
+  const cors = resolveCorsOrigins(process.env);
+  if (cors.missingInProduction) {
+    logger.warn(
+      'No CORS_ORIGIN or FRONTEND_URL configured in production; cross-origin browser requests will be rejected.',
+    );
+  }
+
   app.enableCors({
-    origin: resolveCorsOrigins(),
+    origin: cors.origins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     allowedHeaders: [
       'Content-Type',
