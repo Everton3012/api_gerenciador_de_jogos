@@ -18,20 +18,20 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 - `src/tournaments/` — Campeonatos (`league` round-robin e `knockout` com bye e avanço automático), patrocinadores (`sponsors` para `pro`/`enterprise`), validação de `maxTournamentsPerMonth`/`knockoutMode`/`customSponsors`, inscrições, filtros/busca/ordenação, registro de placar (retornando o `Tournament` completo) e classificação em tempo real (`/standings`).
 - `src/statistics/` — Estatísticas pessoais (`/statistics/me`) e avançadas por jogo/categoria (`/statistics/me/advanced` exigindo feature `advancedStats`).
 - `src/ads/` — Configuração AdSense (`GET /ads/config` respeitando `adFree`), entrega de campanhas diretas (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + métricas CTR (Admin).
-- `src/billing/` — Assinaturas SaaS com Mercado Pago (modo sandbox e produção REST), `POST /billing/checkout`, `GET /billing/subscription`, `POST /billing/subscription/cancel`, confirmação sandbox (bloqueada em produção), webhook idempotente com validação HMAC-SHA256 e listagem Admin.
+- `src/billing/` — Assinaturas SaaS com Mercado Pago (modo sandbox e produção REST), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`), `POST /billing/checkout` (com desconto atômico), `GET /billing/subscription`, `POST /billing/subscription/cancel`, confirmação sandbox (bloqueada em produção), **webhook unificado e idempotente** com validação HMAC-SHA256 (`sub_*`, ingressos `tkt_*` e inscrições `entry_*`) e listagem Admin.
 - `src/tickets/` — Lotes e venda de ingressos para campeonatos com reserva atômica de estoque, código único para QR Code, checkout Mercado Pago (sandbox/produção), check-in atômico (`POST /tickets/check-in`) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`).
 - `src/comments/` — Comentários e respostas em 1 nível em `tournament`, `game` e `match` com moderação (autor, dono do recurso ou Admin) e soft delete.
-- `src/notifications/` — Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados e comentários/respostas.
+- `src/notifications/` — Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados, inscrições pagas, início de torneio e comentários/respostas.
+- `src/audit/` — Audit log financeiro e administrativo (`audit_logs`, `GET /audit-logs` Admin).
 - `src/i18n/` — Traduções em `pt-br`, `en` e `es` (`nestjs-i18n`).
-- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 15 migrações versionadas (`synchronize: false`).
+- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 16 migrações versionadas (`synchronize: false`).
 - `src/config/` — Validação de env no boot (`env.validation.ts`), `cors.config.ts`, `swagger.config.ts` e `typeorm.config.ts`.
-- `src/common/` — Constantes de cache, paginação/ordenação, `RequestIdMiddleware` (`X-Request-Id`) e `AllExceptionsFilter`.
+- `src/common/` — Constantes de cache, paginação/ordenação, utilitários DRY (`ownership.util.ts`, `string.util.ts`, `transform.util.ts`), `MailModule`/`MailService` (Resend API + sandbox), `RequestIdMiddleware` (`X-Request-Id`) e `AllExceptionsFilter`.
 - `src/openapi/` — Exportador offline da especificação OpenAPI (`docs/openapi.json` → `docs/contracts/api.types.d.ts` via `openapi-typescript`).
 - `src/app.controller.ts` — Metadata da API (`GET /`) e healthcheck (`GET /health`).
 
 ### Roadmap (ainda não implementado)
-- Envio real de e-mail para `forgot-password` via provedor transacional (Resend/SMTP) em produção.
-- Upload de mídia (avatares, banners, criativos) via Cloudflare R2 / S3 e `AuditLog` de faturamento/admin.
+- Upload de mídia (avatares, banners, criativos) via Cloudflare R2 / S3 (hoje aceita URLs externas).
 - `integrations/` (opcional) — Enriquecimento de catálogo via RAWG/IGDB ou importação pública Steam (opt-in), conforme análise em `docs/backend/DOMAIN_MODEL.md`.
 
 ## 2. Regras Críticas de Segurança
@@ -56,7 +56,7 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 ## 4. Contratos para o Frontend Nuxt e Convenções
 
 - `ValidationPipe` global (`whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`), `ParseUUIDPipe` em todo `:id`, `PaginationQueryDto` + whitelist explícito em `sortBy`.
-- Tags Swagger em inglês: `health`, `auth`, `users`, `plans`, `games`, `library`, `matches`, `tournaments`, `statistics`, `ads`, `billing`, `tickets`, `comments`, `notifications`, `collections`, `rankings`.
+- Tags Swagger em inglês: `health`, `auth`, `users`, `plans`, `games`, `library`, `matches`, `tournaments`, `statistics`, `ads`, `billing`, `tickets`, `comments`, `notifications`, `collections`, `rankings`, `audit`.
 - Sempre que alterar controllers ou DTOs, regenere `docs/openapi.json` e `docs/contracts/api.types.d.ts` com `npm run contracts:generate`.
 - Documentação completa da arquitetura, domínio, banco, segurança, contratos e integração Nuxt está em `docs/backend/`.
 

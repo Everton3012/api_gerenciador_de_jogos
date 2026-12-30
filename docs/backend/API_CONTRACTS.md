@@ -118,7 +118,12 @@ npm run contracts:generate
 - `POST /library/:id/sessions`, `GET /library/:id/sessions`, `DELETE /library/:id/sessions/:sessionId` *(JWT — atualiza `playtimeMinutes` em transação)*
 - `GET /collections/public` *(Público)*, `GET /collections`, `POST /collections`, `GET /collections/:id` *(JWT opcional para públicas)*, `PATCH /collections/:id`, `DELETE /collections/:id`, `POST /collections/:id/items`, `DELETE /collections/:id/items/:gameId`
 - `GET /users/public/:username` *(Público — sem `email`/`password`/`role`/`plan`)*
+- `GET /users/me/activity?limit=` *(JWT — feed cronológico unificado)*
 - `GET /rankings?gameId=&category=&limit=` *(Público, cacheado 2 min)*
+- `POST /tournaments/:id/participants/check-in` *(JWT — check-in pré-torneio do inscrito)*
+- `GET /billing/coupons/validate?code=&planId=` *(Público — prévia de desconto)*
+- `POST/GET/PATCH/DELETE /billing/admin/coupons` *(Admin)*
+- `GET /audit-logs?action=&resourceType=&actorId=&page=&limit=` *(Admin)*
 
 > **Observações:**
 > - `POST /tournaments/:id/matches/:matchId/result` exige `status === 'in_progress'` e retorna o objeto **`Tournament` completo** atualizado.

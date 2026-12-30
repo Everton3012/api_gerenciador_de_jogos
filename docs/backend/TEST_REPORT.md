@@ -13,39 +13,40 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
 | Build | `npm run build` | `0` | `dist/` compilado + i18n (`ads`, `billing`, `tournaments`, etc.) copiados |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **81 paths**, **43 schemas**, **16 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **87 paths**, **45 schemas**, **17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
 
 ---
 
 ## 2. Testes Unitários e de Segurança (`--maxWorkers=2 --coverage`)
 
-- **Suítes:** `22 passed, 22 total` (incluindo `collections`, `rankings`, `tickets`, `comments`, `notifications`)
-- **Testes:** `109 passed, 109 total`
+- **Suítes:** `24 passed, 24 total` (incluindo `audit`, `common-utils`, `collections`, `rankings`, `tickets`, `comments`, `notifications`)
+- **Testes:** `116 passed, 116 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `48.00%` |
-| Branches | `40.05%` |
-| Functions | `41.75%` |
-| Lines | `48.34%` |
+| Statements | `47.79%` |
+| Branches | `39.98%` |
+| Functions | `40.62%` |
+| Lines | `48.10%` |
 
 ---
 
 ## 3. Banco de Dados & Migrações (`api_jogos_dev`)
 
-Comando executado após `npm run build`:
+Comando executado (`package.json` corrigido para Node 24+/ESM):
 ```powershell
-npx typeorm migration:run -d dist/config/typeorm.config.js
+npm run migration:run
 ```
-- **Resultado:** `Exit Code 0` — **15/15 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
+- **Resultado:** `Exit Code 0` — **16/16 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
   - `1765600400000-AddPlanAdFreeAndAdsTable`
   - `1765600500000-CreateBillingTables`
   - `1765600600000-AddInviteCodesAndTicketsTables`
   - `1765600700000-CreateCommentsAndNotificationsTables`
   - `1765600800000-CreatePlaySessionsAndCollectionsTables`
   - `1765600900000-AddUserPublicProfileColumns`
+  - `1765601000000-CreatePromoCouponsAuditLogsAndCheckIn`
 
 ---
 
@@ -110,6 +111,18 @@ Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `543
 | `POST /library/:id/sessions` (`45m`) & `GET /sessions` | `201` / `200` | `playtimeMinutes: 45, COUNT=1` |
 | `POST /collections` + `/items` & `GET /collections/public` | `201` / `200` | `PUBLIC_TOTAL=1` |
 | `GET /rankings?limit=10` | `200` | Array ordenado retornado |
+
+### Smoke Test Novas Features & Refatorações (porta `3099` → `api_jogos_dev`)
+| Verificação | Status HTTP | Resultado |
+|---|---|---|
+| `GET /audit-logs` (não-admin) | `403` | RBAC Admin validado |
+| `POST /billing/webhooks/mercadopago` (`entry_*`) | `200` | Confirma `TournamentParticipant` + notificação automática |
+| `POST /tournaments/:id/participants/check-in` | `200` | `checkedInAt` gravado após pagamento confirmado |
+| `POST /tournaments/:id/start` | `200` | Dispara notificação `tournament_started` para inscritos |
+| `POST /billing/webhooks/mercadopago` (`tkt_*`) | `200` | Ativa ingresso (`pending` → `valid`) + notificação `ticket_confirmed` |
+| `GET /notifications` (jogador) | `200` | `UNREAD=3` (`ticket_confirmed`, `tournament_started`, `system`) |
+| `GET /users/me/activity?limit=10` | `200` | Feed cronológico retornado |
+| `GET /billing/coupons/validate?code=NOPE99&planId=pro` | `404` | Validação de cupom inexistente OK |
 
 ---
 

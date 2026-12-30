@@ -35,6 +35,8 @@ Este documento resume o estado completo do backend NestJS 12 após a execução 
 | `src/notifications/` | **Novo:** Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados e comentários/respostas |
 | `src/collections/` | **Novo:** Coleções/listas personalizadas (privadas e públicas `/collections/public`) de jogos da comunidade |
 | `src/rankings/` | **Novo:** Ranking/leaderboard público (`/rankings`) cacheado por jogo e categoria |
+| `src/audit/` | **Novo:** Audit log financeiro e administrativo (`audit_logs`, `GET /audit-logs` Admin) |
+| `src/common/mail/` | **Novo:** Serviço de e-mail transacional plugável via Resend API (com fallback sandbox seguro) integrado a `forgot-password` |
 | `src/config/` | `env.validation.ts`, `cors.config.ts` (porta `3001` do Nuxt garantida em dev), `swagger.config.ts`, `typeorm.config.ts` |
 | `src/common/` | `cache.constants.ts`, `pagination-query.dto.ts`, `sort-order.enum.ts`, `RequestIdMiddleware`, `AllExceptionsFilter` |
 | `src/openapi/` | Exportador offline (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |

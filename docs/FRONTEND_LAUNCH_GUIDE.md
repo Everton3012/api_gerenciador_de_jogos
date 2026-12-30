@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**81 paths**, **43 schemas**, **16 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**87 paths**, **45 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
 
 ---
 
@@ -122,7 +122,7 @@ Tokens JWT (`snake_case` no topo da resposta):
 > **Observações importantes:**
 > - `RegisterDto` e `LoginDto` normalizam automaticamente `name` (`trim`) e `email` (`trim` + `lowercase`).
 > - `login` já retorna `createdAt` e `updatedAt` dentro de `user`.
-> - **`POST /auth/forgot-password` e `POST /auth/reset-password` já estão implementados:** fora de produção retornam `sandboxResetToken` para testar a tela inteira sem SMTP; em produção exigirão plugar Resend/SMTP para entregar o link por e-mail.
+> - **`POST /auth/forgot-password` e `POST /auth/reset-password` já estão implementados com suporte a Resend:** configure `RESEND_API_KEY` + `MAIL_FROM` para envio real de e-mail em produção; fora de produção sem chave, opera em modo sandbox retornando `sandboxResetToken` para testar a tela inteira localmente.
 > - No callback OAuth do Nuxt, execute `POST /auth/oauth/exchange` **somente no client (`onMounted`)** para não consumir o one-time code duas vezes em SSR.
 
 ### Endpoints de Perfil e Usuários (`/users`)
@@ -396,12 +396,14 @@ O backend suporta **modo Sandbox** (para testar todo o fluxo sem chaves reais) e
 
 | Método | Rota | Acesso | Rate Limit | Descrição |
 |---|---|---|---|---|
-| `POST` | `/billing/checkout` | JWT | `20 / 60s` | Body: `{ planId: 'basic' \| 'pro' }` → `201` `CheckoutResponse` |
+| `GET` | `/billing/coupons/validate` | Público | Global | Query: `?code=LANCAMENTO20&planId=pro` → `{ valid, code, planId, originalAmountCents, discountCents, finalAmountCents }` |
+| `POST` | `/billing/checkout` | JWT | `20 / 60s` | Body: `{ planId: 'basic' \| 'pro', couponCode? }` → `201` `CheckoutResponse` (aplica desconto atômico; mínimo `100` centavos) |
 | `GET` | `/billing/subscription` | JWT | Global | `{ current: Subscription \| null, history: Subscription[] }` |
 | `POST` | `/billing/subscription/cancel` | JWT | Global | Body: `{ immediate?: boolean }` → `200` `Subscription` |
 | `POST` | `/billing/sandbox/confirm/:subscriptionId` | JWT | Global | Confirma pagamento sandbox (**bloqueado em produção com `403`**) |
-| `POST` | `/billing/webhooks/mercadopago` | Público (gateway) | `60 / 60s` | Webhook idempotente chamado pelo Mercado Pago |
+| `POST` | `/billing/webhooks/mercadopago` | Público (gateway) | `60 / 60s` | **Webhook unificado e idempotente** (HMAC-SHA256 em produção): processa assinaturas (`sub_*`), ingressos (`tkt_*`) e inscrições pagas (`entry_*`) |
 | `GET` | `/billing/admin/subscriptions` | Admin | Global | Lista paginada (`status?`) |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/billing/admin/coupons` (`/:id`) | Admin | Global | CRUD de cupons promocionais (`discountPercent` ou `discountCents`, `maxUses`, `applicablePlans`, `expiresAt`) |
 
 ### Tipos TypeScript
 ```ts
@@ -412,10 +414,22 @@ export type SubscriptionStatus =
   | 'cancelled'
   | 'expired';
 
+export interface CouponValidationResponse {
+  valid: true;
+  code: string;
+  planId: string;
+  originalAmountCents: number;
+  discountCents: number;
+  finalAmountCents: number;
+}
+
 export interface CheckoutResponse {
   subscriptionId: string;
   planId: 'basic' | 'pro';
-  amountCents: number; // 1990 ou 3990
+  originalAmountCents: number;
+  discountCents: number;
+  amountCents: number; // valor final com desconto (mínimo 100 centavos)
+  couponCode: string | null;
   currency: 'BRL';
   provider: 'mercadopago';
   status: SubscriptionStatus;
@@ -483,10 +497,25 @@ export function useBilling() {
     ]);
   }
 
-  async function startCheckout(planId: 'basic' | 'pro'): Promise<CheckoutResponse> {
+  async function validateCoupon(code: string, planId: 'basic' | 'pro') {
+    const qs = new URLSearchParams({ code: code.trim().toUpperCase(), planId });
+    return apiFetch<{
+      valid: true;
+      code: string;
+      planId: string;
+      originalAmountCents: number;
+      discountCents: number;
+      finalAmountCents: number;
+    }>(`/billing/coupons/validate?${qs.toString()}`, { skipAuth: true });
+  }
+
+  async function startCheckout(
+    planId: 'basic' | 'pro',
+    couponCode?: string,
+  ): Promise<CheckoutResponse> {
     return apiFetch<CheckoutResponse>('/billing/checkout', {
       method: 'POST',
-      body: { planId },
+      body: couponCode ? { planId, couponCode } : { planId },
     });
   }
 
@@ -515,6 +544,7 @@ export function useBilling() {
   }
 
   return {
+    validateCoupon,
     startCheckout,
     confirmSandbox,
     getMySubscription,
@@ -839,6 +869,7 @@ interface TournamentExtras {
 interface ParticipantExtras {
   paymentStatus: ParticipantPaymentStatus;
   entryPaymentReference: string | null;
+  checkedInAt: string | null;
 }
 
 // Campo adicionado em Match:
@@ -850,8 +881,11 @@ interface MatchExtras {
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | `POST` | `/tournaments/join/:inviteCode` | JWT | Body opcional `{ name? }`. Se `entryFeeCents > 0`, cria com `paymentStatus: 'pending_payment'` |
-| `POST` | `/tournaments/:id/participants/:participantId/confirm-payment` | Dono ou Admin | Move `pending_payment` → `confirmed`, liberando o participante para o `POST /start` |
+| `POST` | `/tournaments/:id/participants/check-in` | JWT (inscrito) | Realiza check-in pré-torneio do participante autenticado (exige inscrições abertas e pagamento confirmado/gratuito) |
+| `POST` | `/tournaments/:id/participants/:participantId/confirm-payment` | Dono ou Admin | Move `pending_payment` → `confirmed`, liberando o participante para o `POST /start` (também confirmado automaticamente pelo webhook `entry_*`) |
 | `POST` | `/matches/join/:inviteCode` | JWT | Adiciona o usuário autenticado à partida (valida limite `game.maxPlayers` e duplicidade) |
+
+> **Notificação automática:** quando o organizador inicia o campeonato (`POST /tournaments/:id/start`), todos os participantes vinculados recebem automaticamente uma notificação `tournament_started`.
 
 #### Rotas compartilháveis recomendadas no Nuxt + Botão WhatsApp/Discord
 - `/tournaments/join/[code].vue` → lê `route.params.code`, chama `POST /tournaments/join/${code}` e redireciona para `/tournaments/${res.tournamentId}`.
@@ -1320,11 +1354,45 @@ export function useRankings() {
 ```
 > **Dica de SEO e monetização:** torne `/rankings`, `/collections` (públicas) e `/u/[username]` páginas **SSR públicas** com `<AdBanner>` (oculto automaticamente para usuários `adFree`), gerando tráfego orgânico indexável no Google.
 
+### 7.15 Feed de Atividades do Usuário (`/users/me/activity`) & Audit Logs Admin (`/audit-logs`)
+
+#### Feed cronológico unificado (`GET /users/me/activity?limit=20`)
+Ideal para o widget *"Atividade Recente"* no Dashboard do Nuxt — une em ordem cronológica as últimas sessões de jogo, ingressos comprados, campeonatos criados, comentários e assinaturas (`limit` `1..50`).
+
+```ts
+export interface UserActivityItem {
+  type:
+    | 'play_session'
+    | 'ticket'
+    | 'tournament_created'
+    | 'comment'
+    | 'subscription';
+  id: string;
+  title: string;
+  subtitle: string | null;
+  actionUrl: string;
+  occurredAt: string;
+}
+
+// Composable rápido
+export function useActivityFeed() {
+  const { apiFetch } = useApi();
+  const fetchActivity = (limit = 20) =>
+    apiFetch<UserActivityItem[]>(`/users/me/activity?limit=${limit}`);
+  return { fetchActivity };
+}
+```
+
+#### Audit Logs Financeiros e Administrativos (`GET /audit-logs` — Admin)
+Para painéis de backoffice (`user.role === 'admin'`):
+- **`GET /audit-logs?action=&resourceType=&actorId=&page=1&limit=20`**
+- Registra automaticamente: `billing.checkout`, `billing.subscription_activated`, `billing.subscription_cancelled`, `billing.webhook_processed`, `billing.coupon_created`, `tickets.checked_in` e `users.plan_changed`.
+
 ---
 
 ## 8. Checklist de Integração & Teste no Nuxt
 
-1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **15 migrações** aplicadas.
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **16 migrações** aplicadas (`npm run migration:run` agora funciona direto no Node 24+/26).
 2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
 3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
 4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
@@ -1334,7 +1402,7 @@ export function useRankings() {
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
 9. **Esqueci a senha:** `/forgot-password` e `/reset-password` já podem chamar `POST /auth/forgot-password` e `POST /auth/reset-password` (em dev, a resposta traz `sandboxResetToken`).
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
-11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **81 paths / 43 schemas / 16 tags** atuais.
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **87 paths / 45 schemas / 17 tags** atuais.
 12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'` e confirmar via botão do organizador (`confirm-payment`).
 13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
 14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.
@@ -1342,3 +1410,6 @@ export function useRankings() {
 16. **Sessões de jogo:** registrar sessão em `/library/:id/sessions`, validar soma automática em `playtimeMinutes` e reversão ao excluir a sessão.
 17. **Coleções:** criar coleção pública (`POST /collections`), adicionar jogos (`/items`) e confirmar exibição em `/collections/public` (e bloqueio `403` para coleções privadas de terceiros).
 18. **Perfil público, Rankings & Correção de placar:** definir `username` em `/users/me`, abrir `/u/[username]` (SSR sem `email`), exibir `/rankings` com filtros por jogo/categoria e botão *"Corrigir placar"* (`PATCH /tournaments/:id/matches/:matchId/result`) para o organizador.
+19. **Cupons promocionais:** adicionar campo de cupom na tela de planos chamando `GET /billing/coupons/validate?code=...&planId=...` para mostrar o desconto antes de enviar `couponCode` no `POST /billing/checkout`.
+20. **Check-in pré-torneio & Notificação de início:** exibir botão *"Fazer check-in"* (`POST /tournaments/:id/participants/check-in`) para participantes confirmados e verificar chegada da notificação `tournament_started` ao iniciar o campeonato.
+21. **Dashboard Activity Feed & Backoffice Audit:** consumir `GET /users/me/activity` no dashboard do usuário e `GET /audit-logs` + `/billing/admin/coupons` no painel Admin.
