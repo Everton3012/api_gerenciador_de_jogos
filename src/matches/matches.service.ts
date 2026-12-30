@@ -1,8 +1,6 @@
-import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -25,10 +23,11 @@ import {
 } from './dto/filter-matches-query.dto';
 import { SortOrder } from '../common/dto/sort-order.enum';
 import { MatchStatus, TeamFormationMode } from './enums';
-import { UserRole } from '../users/enums';
 import { PlansService } from '../plans/plans.service';
 import { GamesService } from '../games/games.service';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
+import { generateCode } from '../common/utils/string.util';
 import {
   buildPaginatedResult,
   type PaginatedResult,
@@ -145,7 +144,7 @@ export class MatchesService {
       createdById: currentUser.id,
       players,
       status: MatchStatus.WAITING_TEAMS,
-      inviteCode: `MCH-${randomBytes(3).toString('hex').toUpperCase()}`,
+      inviteCode: generateCode('MCH', 3),
     });
 
     const saved = await this.matchesRepository.save(match);
@@ -235,7 +234,7 @@ export class MatchesService {
       );
     }
 
-    this.assertOwnerOrAdmin(match, currentUser, lang);
+    assertOwnerOrAdmin(match.createdById, currentUser, this.i18n, lang);
 
     if (updateMatchDto.status && updateMatchDto.status !== match.status) {
       const allowed = ALLOWED_STATUS_TRANSITIONS[match.status] ?? [];
@@ -276,7 +275,7 @@ export class MatchesService {
       );
     }
 
-    this.assertOwnerOrAdmin(match, currentUser, lang);
+    assertOwnerOrAdmin(match.createdById, currentUser, this.i18n, lang);
 
     await this.matchesRepository.remove(match);
     await this.invalidateMatchCaches(id);
@@ -303,7 +302,7 @@ export class MatchesService {
         );
       }
 
-      this.assertOwnerOrAdmin(match, currentUser, lang);
+      assertOwnerOrAdmin(match.createdById, currentUser, this.i18n, lang);
 
       if (match.teamFormationMode !== TeamFormationMode.MANUAL) {
         throw new BadRequestException(
@@ -408,7 +407,7 @@ export class MatchesService {
         );
       }
 
-      this.assertOwnerOrAdmin(match, currentUser, lang);
+      assertOwnerOrAdmin(match.createdById, currentUser, this.i18n, lang);
 
       if (match.teamFormationMode !== TeamFormationMode.RANDOM) {
         throw new BadRequestException(
@@ -490,7 +489,7 @@ export class MatchesService {
         );
       }
 
-      this.assertOwnerOrAdmin(match, currentUser, lang);
+      assertOwnerOrAdmin(match.createdById, currentUser, this.i18n, lang);
 
       if (
         match.status !== MatchStatus.IN_PROGRESS ||
@@ -559,21 +558,6 @@ export class MatchesService {
 
     await this.invalidateMatchCaches(matchId);
     return this.findOne(matchId, lang);
-  }
-
-  private assertOwnerOrAdmin(
-    match: Match,
-    currentUser: User,
-    lang?: string,
-  ): void {
-    if (
-      match.createdById !== currentUser.id &&
-      currentUser.role !== UserRole.ADMIN
-    ) {
-      throw new ForbiddenException(
-        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
-      );
-    }
   }
 
   private async invalidateMatchCaches(id: string): Promise<void> {

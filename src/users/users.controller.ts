@@ -102,6 +102,17 @@ export class UsersController {
     return user;
   }
 
+  @Get('me/activity')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary:
+      'Linha do tempo unificada de atividades recentes do usuário (sessões, ingressos, torneios, comentários, assinaturas)',
+  })
+  @ApiResponse({ status: 200, description: 'Feed cronológico de atividades' })
+  getMyActivity(@CurrentUser() user: User, @Query('limit') limit?: string) {
+    return this.usersService.getMyActivity(user.id, limit ? Number(limit) : 20);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Buscar usuário por ID (Admin ou próprio usuário)' })

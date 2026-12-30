@@ -3,5 +3,11 @@
   "NO_ACTIVE_SUBSCRIPTION": "You do not have an active subscription",
   "SUBSCRIPTION_NOT_FOUND": "Subscription {id} not found",
   "SANDBOX_DISABLED_IN_PRODUCTION": "Sandbox confirmation is disabled in production",
-  "NOT_A_SANDBOX_SUBSCRIPTION": "This subscription is not a sandbox subscription"
+  "NOT_A_SANDBOX_SUBSCRIPTION": "This subscription is not a sandbox subscription",
+  "COUPON_NOT_FOUND": "Promo coupon not found or inactive",
+  "COUPON_EXPIRED": "This promo coupon has expired",
+  "COUPON_LIMIT_REACHED": "This promo coupon has reached its usage limit",
+  "COUPON_NOT_APPLICABLE": "This promo coupon is not applicable to the selected plan",
+  "COUPON_CODE_EXISTS": "A promo coupon with this code already exists",
+  "INVALID_COUPON_DISCOUNT": "Provide either discountPercent or discountCents for the coupon"
 }

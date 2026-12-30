@@ -37,6 +37,8 @@ import { CollectionsController } from '../collections/collections.controller';
 import { CollectionsService } from '../collections/collections.service';
 import { RankingsController } from '../rankings/rankings.controller';
 import { RankingsService } from '../rankings/rankings.service';
+import { AuditController } from '../audit/audit.controller';
+import { AuditService } from '../audit/audit.service';
 import { buildSwaggerConfig } from '../config/swagger.config';
 
 const noop = () => ({});
@@ -59,6 +61,7 @@ const noop = () => ({});
     NotificationsController,
     CollectionsController,
     RankingsController,
+    AuditController,
   ],
   providers: [
     { provide: AppService, useValue: noop },
@@ -77,6 +80,7 @@ const noop = () => ({});
     { provide: NotificationsService, useValue: noop },
     { provide: CollectionsService, useValue: noop },
     { provide: RankingsService, useValue: noop },
+    { provide: AuditService, useValue: noop },
     { provide: ConfigService, useValue: { get: () => undefined } },
     { provide: I18nService, useValue: { translate: (k: string) => k } },
   ],

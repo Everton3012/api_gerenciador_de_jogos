@@ -3,5 +3,11 @@
   "NO_ACTIVE_SUBSCRIPTION": "No tienes una suscripción activa en este momento",
   "SUBSCRIPTION_NOT_FOUND": "Suscripción {id} no encontrada",
   "SANDBOX_DISABLED_IN_PRODUCTION": "La confirmación sandbox está deshabilitada en producción",
-  "NOT_A_SANDBOX_SUBSCRIPTION": "Esta suscripción no es de tipo sandbox"
+  "NOT_A_SANDBOX_SUBSCRIPTION": "Esta suscripción no es de tipo sandbox",
+  "COUPON_NOT_FOUND": "Cupón promocional no encontrado o inactivo",
+  "COUPON_EXPIRED": "Este cupón promocional ha expirado",
+  "COUPON_LIMIT_REACHED": "Este cupón alcanzó el límite máximo de usos",
+  "COUPON_NOT_APPLICABLE": "Este cupón no aplica para el plan seleccionado",
+  "COUPON_CODE_EXISTS": "Ya existe un cupón con este código",
+  "INVALID_COUPON_DISCOUNT": "Indica descuento porcentual o en centavos para el cupón"
 }

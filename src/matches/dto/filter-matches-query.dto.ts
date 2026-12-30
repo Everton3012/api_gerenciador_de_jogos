@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { SortOrder } from '../../common/dto/sort-order.enum';
+import { parseBooleanQuery } from '../../common/utils/transform.util';
 import { MatchStatus } from '../enums';
 
 export enum MatchSortBy {
@@ -27,13 +28,7 @@ export class FilterMatchesQueryDto extends PaginationQueryDto {
       'Se true, retorna apenas partidas criadas pelo usuário autenticado',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }): unknown =>
-    value === 'true' || value === true
-      ? true
-      : value === 'false' || value === false
-        ? false
-        : value,
-  )
+  @Transform(parseBooleanQuery)
   @IsBoolean()
   mine?: boolean;
 

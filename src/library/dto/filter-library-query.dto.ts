@@ -9,6 +9,7 @@ import {
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { SortOrder } from '../../common/dto/sort-order.enum';
+import { parseBooleanQuery } from '../../common/utils/transform.util';
 import { LibraryStatus } from '../enums/library-status.enum';
 
 export enum LibrarySortBy {
@@ -27,13 +28,7 @@ export class FilterLibraryQueryDto extends PaginationQueryDto {
 
   @ApiPropertyOptional({ description: 'Filtrar apenas jogos favoritos' })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }): unknown =>
-    value === 'true' || value === true
-      ? true
-      : value === 'false' || value === false
-        ? false
-        : value,
-  )
+  @Transform(parseBooleanQuery)
   @IsBoolean()
   isFavorite?: boolean;
 

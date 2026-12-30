@@ -55,13 +55,18 @@ describe('BillingService & MercadoPagoProvider', () => {
   let envMap: Record<string, string | undefined>;
   let configService: { get: jest.Mock };
   let manager: {
+    find: jest.Mock;
     findOne: jest.Mock;
     findOneOrFail: jest.Mock;
     create: jest.Mock;
     save: jest.Mock;
     update: jest.Mock;
   };
-  let dataSource: { transaction: jest.Mock };
+  let couponRepo: {
+    findOne: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  };
+  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
   let cacheManager: { del: jest.Mock };
   let i18n: { translate: jest.Mock };
 
@@ -100,6 +105,7 @@ describe('BillingService & MercadoPagoProvider', () => {
     };
 
     manager = {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue(null),
       findOneOrFail: jest.fn(),
       create: jest.fn((_entity, data) => ({ ...data })),
@@ -110,8 +116,20 @@ describe('BillingService & MercadoPagoProvider', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
 
+    const couponQb = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+    couponRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      createQueryBuilder: jest.fn(() => couponQb),
+    };
+
     dataSource = {
       transaction: jest.fn(async (cb) => cb(manager)),
+      getRepository: jest.fn(() => couponRepo),
     };
     cacheManager = {
       del: jest.fn().mockResolvedValue(undefined),
@@ -290,6 +308,88 @@ describe('BillingService & MercadoPagoProvider', () => {
     );
     expect(cacheManager.del).toHaveBeenCalledWith(
       CACHE_KEYS.USER_PLAN(user.id),
+    );
+  });
+
+  it('validates promo coupon and applies percentage discount in checkout', async () => {
+    couponRepo.findOne.mockResolvedValue({
+      id: 'cp-1',
+      code: 'LANCAMENTO20',
+      discountPercent: 20,
+      discountCents: null,
+      maxUses: 100,
+      usedCount: 0,
+      applicablePlans: ['pro'],
+      expiresAt: null,
+      isActive: true,
+    });
+
+    const preview = await service.validateCoupon('lancamento20', 'pro');
+    expect(preview).toMatchObject({
+      valid: true,
+      code: 'LANCAMENTO20',
+      originalAmountCents: 3990,
+      discountCents: 798,
+      finalAmountCents: 3192,
+    });
+
+    const checkout = await service.createCheckout(makeUser(), {
+      planId: 'pro',
+      couponCode: 'LANCAMENTO20',
+    });
+    expect(checkout.amountCents).toBe(3192);
+    expect(checkout.discountCents).toBe(798);
+    expect(checkout.couponCode).toBe('LANCAMENTO20');
+  });
+
+  it('processes unified webhook for tickets (tkt_*) and tournament entries (entry_*)', async () => {
+    manager.findOne.mockResolvedValueOnce(null);
+    manager.find.mockResolvedValueOnce([
+      { id: 'tk-1', buyerId: 'buyer-1', tournamentId: 't-1' },
+    ]);
+
+    const tktRes = await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-tkt-1',
+        type: 'payment',
+        data: {
+          id: 'pay-tkt-1',
+          status: 'approved',
+          external_reference: 'tkt_order_abc',
+        },
+      },
+      {},
+    );
+    expect(tktRes).toEqual({
+      received: true,
+      status: SubscriptionStatus.ACTIVE,
+    });
+
+    manager.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 'part-1',
+      userId: 'player-1',
+      tournamentId: 't-1',
+      entryPaymentReference: 'entry_xyz',
+    });
+
+    const entryRes = await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-entry-1',
+        type: 'payment',
+        data: {
+          id: 'pay-entry-1',
+          status: 'approved',
+          external_reference: 'entry_xyz',
+        },
+      },
+      {},
+    );
+    expect(entryRes).toEqual({
+      received: true,
+      status: SubscriptionStatus.ACTIVE,
+    });
+    expect(cacheManager.del).toHaveBeenCalledWith(
+      CACHE_KEYS.TOURNAMENT_BY_ID('t-1'),
     );
   });
 });

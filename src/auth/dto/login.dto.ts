@@ -1,12 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, IsNotEmpty } from 'class-validator';
+import { normalizeLowercase } from '../../common/utils/transform.util';
 
 export class LoginDto {
   @ApiProperty({ example: 'joao@example.com' })
-  @Transform(({ value }: { value: unknown }): unknown =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
+  @Transform(normalizeLowercase)
   @IsEmail()
   @IsNotEmpty()
   email: string;

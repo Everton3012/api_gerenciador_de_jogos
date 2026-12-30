@@ -11,6 +11,8 @@
   "PAYMENT_NOT_PENDING": "Este participante no tiene un pago pendiente",
   "MATCH_NOT_FINISHED": "Solo los partidos finalizados pueden corregir su marcador",
   "CANNOT_CORRECT_AFTER_NEXT_ROUND": "No se puede corregir el marcador después de generada la siguiente ronda",
+  "NOT_REGISTERED_IN_TOURNAMENT": "No estás inscrito en este torneo",
+  "PAYMENT_REQUIRED_FOR_CHECKIN": "Confirma el pago de inscripción antes de hacer check-in",
   "CANNOT_MODIFY_PARTICIPANTS": "No se pueden modificar los participantes después de iniciado el torneo",
   "MATCH_NOT_FOUND": "Partido de torneo {id} no encontrado",
   "MATCH_ALREADY_FINISHED": "Este partido del torneo ya finalizó",

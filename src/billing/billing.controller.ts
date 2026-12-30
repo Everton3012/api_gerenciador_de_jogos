@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -31,12 +33,26 @@ import {
 } from './billing.service';
 import { CancelSubscriptionDto } from './dto/cancel-subscription.dto';
 import { CreateCheckoutDto } from './dto/create-checkout.dto';
+import { CreateCouponDto } from './dto/create-coupon.dto';
 import { FilterSubscriptionsQueryDto } from './dto/filter-subscriptions-query.dto';
+import { UpdateCouponDto } from './dto/update-coupon.dto';
+import { ValidateCouponQueryDto } from './dto/validate-coupon-query.dto';
 
 @ApiTags('billing')
 @Controller('billing')
 export class BillingController {
   constructor(private readonly billingService: BillingService) {}
+
+  @Get('coupons/validate')
+  @ApiOperation({
+    summary: 'Validar cupom promocional e simular desconto para um plano',
+  })
+  validateCoupon(
+    @Query() query: ValidateCouponQueryDto,
+    @I18nLang() lang: string,
+  ) {
+    return this.billingService.validateCoupon(query.code, query.planId, lang);
+  }
 
   @Post('checkout')
   @UseGuards(JwtAuthGuard)
@@ -128,5 +144,53 @@ export class BillingController {
   @ApiOperation({ summary: 'Listar todas as assinaturas (Admin)' })
   findAllAdmin(@Query() filter: FilterSubscriptionsQueryDto) {
     return this.billingService.findAllAdmin(filter);
+  }
+
+  @Post('admin/coupons')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Criar cupom promocional (Admin)' })
+  createCoupon(
+    @Body() dto: CreateCouponDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.billingService.createCoupon(dto, user.id, lang);
+  }
+
+  @Get('admin/coupons')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Listar cupons promocionais (Admin)' })
+  listCoupons() {
+    return this.billingService.listCoupons();
+  }
+
+  @Patch('admin/coupons/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Atualizar cupom promocional (Admin)' })
+  updateCoupon(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCouponDto,
+    @I18nLang() lang: string,
+  ) {
+    return this.billingService.updateCoupon(id, dto, lang);
+  }
+
+  @Delete('admin/coupons/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remover cupom promocional (Admin)' })
+  removeCoupon(
+    @Param('id', ParseUUIDPipe) id: string,
+    @I18nLang() lang: string,
+  ) {
+    return this.billingService.removeCoupon(id, lang);
   }
 }

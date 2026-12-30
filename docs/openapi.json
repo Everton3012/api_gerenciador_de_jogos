@@ -651,6 +651,45 @@
         ]
       }
     },
+    "/users/me/activity": {
+      "get": {
+        "operationId": "UsersController_getMyActivity",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed cronológico de atividades"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Linha do tempo unificada de atividades recentes do usuário (sessões, ingressos, torneios, comentários, assinaturas)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/users/{id}": {
       "get": {
         "operationId": "UsersController_findOne",
@@ -2397,6 +2436,35 @@
         ]
       }
     },
+    "/tournaments/{id}/participants/check-in": {
+      "post": {
+        "operationId": "TournamentsController_checkInParticipant",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Check-in registrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Realizar check-in pré-torneio do participante autenticado (inscrições abertas)",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
     "/tournaments/{id}/participants/{participantId}/confirm-payment": {
       "post": {
         "operationId": "TournamentsController_confirmParticipantPayment",
@@ -2994,6 +3062,44 @@
         ]
       }
     },
+    "/billing/coupons/validate": {
+      "get": {
+        "operationId": "BillingController_validateCoupon",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "LANCAMENTO20",
+              "type": "string"
+            }
+          },
+          {
+            "name": "planId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "pro",
+              "type": "string",
+              "enum": [
+                "basic",
+                "pro"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Validar cupom promocional e simular desconto para um plano",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
     "/billing/checkout": {
       "post": {
         "operationId": "BillingController_createCheckout",
@@ -3189,6 +3295,120 @@
           }
         ],
         "summary": "Listar todas as assinaturas (Admin)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/admin/coupons": {
+      "post": {
+        "operationId": "BillingController_createCoupon",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCouponDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar cupom promocional (Admin)",
+        "tags": [
+          "billing"
+        ]
+      },
+      "get": {
+        "operationId": "BillingController_listCoupons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar cupons promocionais (Admin)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/admin/coupons/{id}": {
+      "patch": {
+        "operationId": "BillingController_updateCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCouponDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar cupom promocional (Admin)",
+        "tags": [
+          "billing"
+        ]
+      },
+      "delete": {
+        "operationId": "BillingController_removeCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover cupom promocional (Admin)",
         "tags": [
           "billing"
         ]
@@ -4009,6 +4229,77 @@
           "rankings"
         ]
       }
+    },
+    "/audit-logs": {
+      "get": {
+        "operationId": "AuditController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "billing.subscription_activated",
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "subscription",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "UUID do usuário autor da ação",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de eventos"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consultar logs de auditoria financeira e administrativa (Admin)",
+        "tags": [
+          "audit"
+        ]
+      }
     }
   },
   "info": {
@@ -4081,6 +4372,10 @@
     {
       "name": "rankings",
       "description": "Rankings públicos de jogadores por jogo e categoria"
+    },
+    {
+      "name": "audit",
+      "description": "Logs de auditoria financeira e administrativa (Admin)"
     }
   ],
   "servers": [
@@ -5168,6 +5463,11 @@
             ],
             "example": "pro",
             "description": "Plano pago para assinatura mensal via Mercado Pago"
+          },
+          "couponCode": {
+            "type": "string",
+            "example": "LANCAMENTO20",
+            "description": "Cupom promocional opcional"
           }
         },
         "required": [
@@ -5181,6 +5481,107 @@
             "type": "boolean",
             "default": false,
             "description": "Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual"
+          }
+        }
+      },
+      "CreateCouponDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "LANCAMENTO20"
+          },
+          "description": {
+            "type": "string",
+            "example": "20% OFF no lançamento"
+          },
+          "discountPercent": {
+            "type": "number",
+            "example": 20,
+            "minimum": 1,
+            "maximum": 90
+          },
+          "discountCents": {
+            "type": "number",
+            "example": 500,
+            "minimum": 100,
+            "maximum": 100000
+          },
+          "maxUses": {
+            "type": "number",
+            "example": 100,
+            "minimum": 1
+          },
+          "applicablePlans": {
+            "example": [
+              "basic",
+              "pro"
+            ],
+            "description": "Planos elegíveis (se omitido, vale para basic e pro)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "example": "2027-12-31T23:59:59.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "UpdateCouponDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "LANCAMENTO20"
+          },
+          "description": {
+            "type": "string",
+            "example": "20% OFF no lançamento"
+          },
+          "discountPercent": {
+            "type": "number",
+            "example": 20,
+            "minimum": 1,
+            "maximum": 90
+          },
+          "discountCents": {
+            "type": "number",
+            "example": 500,
+            "minimum": 100,
+            "maximum": 100000
+          },
+          "maxUses": {
+            "type": "number",
+            "example": 100,
+            "minimum": 1
+          },
+          "applicablePlans": {
+            "example": [
+              "basic",
+              "pro"
+            ],
+            "description": "Planos elegíveis (se omitido, vale para basic e pro)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "example": "2027-12-31T23:59:59.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
           }
         }
       },

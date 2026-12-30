@@ -63,6 +63,12 @@ export class Subscription {
   @Column({ type: 'int' })
   amountCents: number;
 
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  couponCode: string | null;
+
+  @Column({ type: 'int', default: 0 })
+  discountCents: number;
+
   @Column({ type: 'varchar', length: 3, default: 'BRL' })
   currency: string;
 

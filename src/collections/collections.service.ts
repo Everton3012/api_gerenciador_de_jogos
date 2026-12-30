@@ -13,6 +13,7 @@ import {
   type PaginationQueryDto,
 } from '../common/dto/pagination-query.dto';
 import { GamesService } from '../games/games.service';
+import { normalizeSlug } from '../common/utils/string.util';
 import type { User } from '../users/entities/user.entity';
 import { AddCollectionItemDto } from './dto/add-collection-item.dto';
 import { CreateCollectionDto } from './dto/create-collection.dto';
@@ -36,7 +37,7 @@ export class CollectionsService {
     currentUser: User,
     lang?: string,
   ): Promise<Collection> {
-    const slug = this.normalizeSlug(dto.slug ?? dto.name);
+    const slug = normalizeSlug(dto.slug ?? dto.name);
 
     const existing = await this.collectionsRepository.findOne({
       where: { userId: currentUser.id, slug },
@@ -153,7 +154,7 @@ export class CollectionsService {
     const collection = await this.findOwnedOrFail(id, currentUser, lang);
 
     if (dto.slug !== undefined) {
-      const nextSlug = this.normalizeSlug(dto.slug);
+      const nextSlug = normalizeSlug(dto.slug);
       if (nextSlug !== collection.slug) {
         const conflict = await this.collectionsRepository.findOne({
           where: { userId: currentUser.id, slug: nextSlug },
@@ -254,16 +255,5 @@ export class CollectionsService {
       );
     }
     return collection;
-  }
-
-  private normalizeSlug(raw: string): string {
-    return raw
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 120);
   }
 }

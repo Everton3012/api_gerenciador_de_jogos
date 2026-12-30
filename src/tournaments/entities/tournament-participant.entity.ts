@@ -51,6 +51,9 @@ export class TournamentParticipant {
   @Column({ type: 'varchar', length: 120, nullable: true })
   entryPaymentReference: string | null;
 
+  @Column({ type: 'timestamp', nullable: true })
+  checkedInAt: Date | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }

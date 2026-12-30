@@ -1,11 +1,11 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -33,8 +33,12 @@ import {
 import { User } from '../users/entities/user.entity';
 import { UserPlan, UserRole } from '../users/enums';
 import { GamesService } from '../games/games.service';
+import { NotificationType } from '../notifications/enums/notification-type.enum';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PlansService } from '../plans/plans.service';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
+import { generateCode } from '../common/utils/string.util';
 import {
   buildPaginatedResult,
   type PaginatedResult,
@@ -85,6 +89,7 @@ export class TournamentsService {
     private readonly dataSource: DataSource,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async create(
@@ -138,7 +143,7 @@ export class TournamentsService {
       sponsors: dto.sponsors ?? null,
       entryFeeCents,
       platformFeePercent,
-      inviteCode: `TRN-${randomBytes(3).toString('hex').toUpperCase()}`,
+      inviteCode: generateCode('TRN', 3),
       createdById: currentUser.id,
     });
 
@@ -245,7 +250,7 @@ export class TournamentsService {
       );
     }
 
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
     if (dto.status && dto.status !== tournament.status) {
       const allowed = ALLOWED_STATUS_TRANSITIONS[tournament.status] ?? [];
@@ -309,7 +314,7 @@ export class TournamentsService {
       );
     }
 
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
     await this.tournamentsRepository.remove(tournament);
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(id));
@@ -439,7 +444,7 @@ export class TournamentsService {
       );
     }
 
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
     const participant = (tournament.participants ?? []).find(
       (p) => p.id === participantId,
@@ -487,7 +492,7 @@ export class TournamentsService {
       );
     }
 
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
     if (
       tournament.status !== TournamentStatus.DRAFT &&
@@ -514,11 +519,71 @@ export class TournamentsService {
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
   }
 
+  async checkInParticipant(
+    tournamentId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentParticipant> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id: tournamentId },
+      relations: ['participants'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id: tournamentId },
+        }),
+      );
+    }
+
+    if (tournament.status !== TournamentStatus.REGISTRATION_OPEN) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.REGISTRATION_CLOSED', { lang }),
+      );
+    }
+
+    const participant = (tournament.participants ?? []).find(
+      (p) => p.userId === currentUser.id,
+    );
+
+    if (!participant) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.NOT_REGISTERED_IN_TOURNAMENT', {
+          lang,
+        }),
+      );
+    }
+
+    if (
+      participant.paymentStatus === ParticipantPaymentStatus.PENDING_PAYMENT ||
+      participant.paymentStatus === ParticipantPaymentStatus.REFUNDED
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.PAYMENT_REQUIRED_FOR_CHECKIN', {
+          lang,
+        }),
+      );
+    }
+
+    if (!participant.checkedInAt) {
+      participant.checkedInAt = new Date();
+      await this.participantsRepository.save(participant);
+      await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+    }
+
+    return participant;
+  }
+
   async start(
     tournamentId: string,
     currentUser: User,
     lang?: string,
   ): Promise<Tournament> {
+    let startedName = '';
+    let participantUserIds: string[] = [];
+
     await this.dataSource.transaction(async (manager) => {
       const tournament = await manager.findOne(Tournament, {
         where: { id: tournamentId },
@@ -534,7 +599,7 @@ export class TournamentsService {
         );
       }
 
-      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+      assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
       if (tournament.status !== TournamentStatus.REGISTRATION_OPEN) {
         throw new BadRequestException(
@@ -552,6 +617,11 @@ export class TournamentsService {
           this.i18n.translate('tournaments.NOT_ENOUGH_PARTICIPANTS', { lang }),
         );
       }
+
+      startedName = tournament.name;
+      participantUserIds = participants
+        .map((p) => p.userId)
+        .filter((uid): uid is string => Boolean(uid));
 
       const generated =
         tournament.format === TournamentFormat.LEAGUE
@@ -572,6 +642,21 @@ export class TournamentsService {
     });
 
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+
+    if (participantUserIds.length > 0) {
+      await this.notificationsService
+        ?.notifyMany(
+          participantUserIds.map((userId) => ({
+            userId,
+            type: NotificationType.TOURNAMENT_STARTED,
+            title: `Campeonato iniciado: ${startedName}`,
+            body: 'Os confrontos já foram gerados. Confira a tabela e prepare-se!',
+            actionUrl: `/tournaments/${tournamentId}`,
+          })),
+        )
+        .catch(() => {});
+    }
+
     return this.findOne(tournamentId, lang);
   }
 
@@ -597,7 +682,7 @@ export class TournamentsService {
         );
       }
 
-      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+      assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
       if (tournament.status !== TournamentStatus.IN_PROGRESS) {
         throw new BadRequestException(
@@ -737,7 +822,7 @@ export class TournamentsService {
         );
       }
 
-      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+      assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
       const matches = tournament.matches ?? [];
       const match = matches.find((m) => m.id === matchId);
@@ -919,21 +1004,6 @@ export class TournamentsService {
         return 5;
       default:
         return 10;
-    }
-  }
-
-  private assertOwnerOrAdmin(
-    tournament: Tournament,
-    currentUser: User,
-    lang?: string,
-  ): void {
-    if (
-      tournament.createdById !== currentUser.id &&
-      currentUser.role !== UserRole.ADMIN
-    ) {
-      throw new ForbiddenException(
-        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
-      );
     }
   }
 

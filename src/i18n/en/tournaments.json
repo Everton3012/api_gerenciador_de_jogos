@@ -11,6 +11,8 @@
   "PAYMENT_NOT_PENDING": "This participant does not have a pending payment",
   "MATCH_NOT_FINISHED": "Only finished matches can have their score corrected",
   "CANNOT_CORRECT_AFTER_NEXT_ROUND": "Cannot correct score after the next round has been generated",
+  "NOT_REGISTERED_IN_TOURNAMENT": "You are not registered in this tournament",
+  "PAYMENT_REQUIRED_FOR_CHECKIN": "Complete entry payment before checking in",
   "CANNOT_MODIFY_PARTICIPANTS": "Participants cannot be modified after the tournament has started",
   "MATCH_NOT_FOUND": "Tournament match {id} not found",
   "MATCH_ALREADY_FINISHED": "This tournament match is already finished",

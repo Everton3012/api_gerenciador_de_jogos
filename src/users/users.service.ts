@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -11,6 +12,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
 import * as bcrypt from 'bcrypt';
+import { AuditService } from '../audit/audit.service';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -31,6 +33,7 @@ export class UsersService {
     private readonly usersRepository: Repository<User>,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async create(createUserDto: CreateUserDto, lang?: string): Promise<User> {
@@ -398,7 +401,101 @@ export class UsersService {
 
     await this.invalidateUserCaches(id, true);
 
+    await this.auditService?.log({
+      actorId: null,
+      action: 'users.plan_changed',
+      resourceType: 'user',
+      resourceId: id,
+      metadata: { from: user.plan, to: newPlan },
+    });
+
     return saved;
+  }
+
+  async getMyActivity(
+    userId: string,
+    limit = 20,
+  ): Promise<
+    Array<{
+      type: string;
+      id: string;
+      title: string;
+      subtitle: string | null;
+      actionUrl: string;
+      occurredAt: string;
+    }>
+  > {
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
+
+    return this.usersRepository.manager.query(
+      `
+      SELECT * FROM (
+        SELECT
+          'play_session' AS type,
+          ps.id::text AS id,
+          ('Sessão de ' || ps."durationMinutes" || ' min em ' || g.name) AS title,
+          ps.notes AS subtitle,
+          ('/library/' || ps."userGameId") AS "actionUrl",
+          ps."playedAt" AS "occurredAt"
+        FROM play_sessions ps
+        INNER JOIN user_games ug ON ug.id = ps."userGameId"
+        INNER JOIN games g ON g.id = ug."gameId"
+        WHERE ps."userId" = $1
+
+        UNION ALL
+
+        SELECT
+          'ticket' AS type,
+          tk.id::text AS id,
+          ('Ingresso (' || tk.status || ') — ' || t.name) AS title,
+          tk.code AS subtitle,
+          ('/tournaments/' || tk."tournamentId") AS "actionUrl",
+          tk."createdAt" AS "occurredAt"
+        FROM tickets tk
+        INNER JOIN tournaments t ON t.id = tk."tournamentId"
+        WHERE tk."buyerId" = $1
+
+        UNION ALL
+
+        SELECT
+          'tournament_created' AS type,
+          t.id::text AS id,
+          ('Campeonato criado: ' || t.name) AS title,
+          t.status::text AS subtitle,
+          ('/tournaments/' || t.id) AS "actionUrl",
+          t."createdAt" AS "occurredAt"
+        FROM tournaments t
+        WHERE t."createdById" = $1
+
+        UNION ALL
+
+        SELECT
+          'comment' AS type,
+          c.id::text AS id,
+          ('Comentário em ' || c."targetType"::text) AS title,
+          LEFT(c.content, 120) AS subtitle,
+          ('/' || c."targetType"::text || 's/' || c."targetId") AS "actionUrl",
+          c."createdAt" AS "occurredAt"
+        FROM comments c
+        WHERE c."authorId" = $1 AND c."deletedAt" IS NULL
+
+        UNION ALL
+
+        SELECT
+          'subscription' AS type,
+          s.id::text AS id,
+          ('Assinatura ' || s."planId" || ' (' || s.status::text || ')') AS title,
+          s."couponCode" AS subtitle,
+          '/billing/subscription' AS "actionUrl",
+          s."createdAt" AS "occurredAt"
+        FROM subscriptions s
+        WHERE s."userId" = $1
+      ) feed
+      ORDER BY feed."occurredAt" DESC
+      LIMIT $2
+      `,
+      [userId, safeLimit],
+    );
   }
 
   async upgradeToEnterprise(

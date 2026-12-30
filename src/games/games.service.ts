@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -17,8 +16,9 @@ import { UpdateGameDto } from './dto/update-game.dto';
 import { FilterGamesQueryDto, GameSortBy } from './dto/filter-games-query.dto';
 import { SortOrder } from '../common/dto/sort-order.enum';
 import { User } from '../users/entities/user.entity';
-import { UserRole } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
+import { normalizeSlug } from '../common/utils/string.util';
 import {
   buildPaginatedResult,
   type PaginatedResult,
@@ -45,7 +45,7 @@ export class GamesService {
 
     this.validateRanges(minPlayers, maxPlayers, minTeams, maxTeams, lang);
 
-    const slug = this.normalizeSlug(createGameDto.slug ?? createGameDto.name);
+    const slug = normalizeSlug(createGameDto.slug ?? createGameDto.name);
     await this.ensureUniqueSlug(slug, undefined, lang);
 
     const game = this.gamesRepository.create({
@@ -152,7 +152,7 @@ export class GamesService {
       );
     }
 
-    this.assertOwnerOrAdmin(game, currentUser, lang);
+    assertOwnerOrAdmin(game.createdById, currentUser, this.i18n, lang);
 
     const minPlayers = updateGameDto.minPlayers ?? game.minPlayers;
     const maxPlayers = updateGameDto.maxPlayers ?? game.maxPlayers;
@@ -163,7 +163,7 @@ export class GamesService {
 
     let nextSlug = game.slug;
     if (updateGameDto.slug !== undefined) {
-      nextSlug = this.normalizeSlug(updateGameDto.slug);
+      nextSlug = normalizeSlug(updateGameDto.slug);
       await this.ensureUniqueSlug(nextSlug, game.id, lang);
     }
 
@@ -198,26 +198,10 @@ export class GamesService {
       );
     }
 
-    this.assertOwnerOrAdmin(game, currentUser, lang);
+    assertOwnerOrAdmin(game.createdById, currentUser, this.i18n, lang);
 
     await this.gamesRepository.softDelete(id);
     await this.cacheManager.del(CACHE_KEYS.GAME_BY_ID(id));
-  }
-
-  private assertOwnerOrAdmin(
-    game: Game,
-    currentUser: User,
-    lang?: string,
-  ): void {
-    const isAdmin = currentUser.role === UserRole.ADMIN;
-    const isOwner =
-      game.createdById !== null && game.createdById === currentUser.id;
-
-    if (!isAdmin && !isOwner) {
-      throw new ForbiddenException(
-        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
-      );
-    }
   }
 
   private validateRanges(
@@ -254,15 +238,5 @@ export class GamesService {
         }),
       );
     }
-  }
-
-  private normalizeSlug(value: string): string {
-    return value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
   }
 }

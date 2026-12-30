@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -19,6 +20,7 @@ import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
 import { UserProvider } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import { MailService } from '../common/mail/mail.service';
 import type { NormalizedOAuthProfile } from './helpers/oauth-config.helper';
 import type { JwtTokenPayload } from './strategies/jwt.strategy';
 
@@ -39,6 +41,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly mailService?: MailService,
   ) {}
 
   async register(
@@ -326,6 +329,14 @@ export class AuthService {
       { userId: user.id },
       CACHE_TTL_MS.PASSWORD_RESET_TOKEN,
     );
+
+    const frontendUrl = (
+      this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3001'
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const resetLink = `${frontendUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    await this.mailService?.sendPasswordResetEmail(user.email, resetLink);
 
     const isProduction =
       this.configService.get<string>('NODE_ENV')?.trim() === 'production';

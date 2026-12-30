@@ -329,6 +329,23 @@ export interface paths {
         patch: operations["UsersController_updateProfile"];
         trace?: never;
     };
+    "/users/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Linha do tempo unificada de atividades recentes do usuário (sessões, ingressos, torneios, comentários, assinaturas) */
+        get: operations["UsersController_getMyActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}": {
         parameters: {
             query?: never;
@@ -769,6 +786,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tournaments/{id}/participants/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Realizar check-in pré-torneio do participante autenticado (inscrições abertas) */
+        post: operations["TournamentsController_checkInParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tournaments/{id}/participants/{participantId}/confirm-payment": {
         parameters: {
             query?: never;
@@ -994,6 +1028,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/coupons/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Validar cupom promocional e simular desconto para um plano */
+        get: operations["BillingController_validateCoupon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/checkout": {
         parameters: {
             query?: never;
@@ -1094,6 +1145,42 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/billing/admin/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar cupons promocionais (Admin) */
+        get: operations["BillingController_listCoupons"];
+        put?: never;
+        /** Criar cupom promocional (Admin) */
+        post: operations["BillingController_createCoupon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/admin/coupons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover cupom promocional (Admin) */
+        delete: operations["BillingController_removeCoupon"];
+        options?: never;
+        head?: never;
+        /** Atualizar cupom promocional (Admin) */
+        patch: operations["BillingController_updateCoupon"];
         trace?: never;
     };
     "/tournaments/{tournamentId}/ticket-batches": {
@@ -1400,6 +1487,23 @@ export interface paths {
         };
         /** Ranking público de jogadores (por jogo ou categoria) */
         get: operations["RankingsController_getRankings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultar logs de auditoria financeira e administrativa (Admin) */
+        get: operations["AuditController_findAll"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1982,6 +2086,11 @@ export interface components {
              * @enum {string}
              */
             planId: "basic" | "pro";
+            /**
+             * @description Cupom promocional opcional
+             * @example LANCAMENTO20
+             */
+            couponCode?: string;
         };
         CancelSubscriptionDto: {
             /**
@@ -1989,6 +2098,54 @@ export interface components {
              * @default false
              */
             immediate: boolean;
+        };
+        CreateCouponDto: {
+            /** @example LANCAMENTO20 */
+            code: string;
+            /** @example 20% OFF no lançamento */
+            description?: string;
+            /** @example 20 */
+            discountPercent?: number;
+            /** @example 500 */
+            discountCents?: number;
+            /** @example 100 */
+            maxUses?: number;
+            /**
+             * @description Planos elegíveis (se omitido, vale para basic e pro)
+             * @example [
+             *       "basic",
+             *       "pro"
+             *     ]
+             */
+            applicablePlans?: string[];
+            /** @example 2027-12-31T23:59:59.000Z */
+            expiresAt?: string;
+            /** @default true */
+            isActive: boolean;
+        };
+        UpdateCouponDto: {
+            /** @example LANCAMENTO20 */
+            code?: string;
+            /** @example 20% OFF no lançamento */
+            description?: string;
+            /** @example 20 */
+            discountPercent?: number;
+            /** @example 500 */
+            discountCents?: number;
+            /** @example 100 */
+            maxUses?: number;
+            /**
+             * @description Planos elegíveis (se omitido, vale para basic e pro)
+             * @example [
+             *       "basic",
+             *       "pro"
+             *     ]
+             */
+            applicablePlans?: string[];
+            /** @example 2027-12-31T23:59:59.000Z */
+            expiresAt?: string;
+            /** @default true */
+            isActive: boolean;
         };
         CreateTicketBatchDto: {
             /** @example 1º Lote — Arquibancada */
@@ -2679,6 +2836,29 @@ export interface operations {
             };
             /** @description Não autenticado */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_getMyActivity: {
+        parameters: {
+            query: {
+                limit: string;
+            };
+            header?: {
+                /** @description Idioma da resposta (pt-br, en, es) */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed cronológico de atividades */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3955,6 +4135,26 @@ export interface operations {
             };
         };
     };
+    TournamentsController_checkInParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Check-in registrado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TournamentsController_confirmParticipantPayment: {
         parameters: {
             query?: never;
@@ -4317,6 +4517,26 @@ export interface operations {
             };
         };
     };
+    BillingController_validateCoupon: {
+        parameters: {
+            query: {
+                code: string;
+                planId: "basic" | "pro";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     BillingController_createCheckout: {
         parameters: {
             query?: never;
@@ -4430,6 +4650,86 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_listCoupons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_createCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCouponDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_removeCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_updateCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCouponDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -4943,6 +5243,33 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Leaderboard ordenado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuditController_findAll: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+                action?: string;
+                resourceType?: string;
+                /** @description UUID do usuário autor da ação */
+                actorId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada de eventos */
             200: {
                 headers: {
                     [name: string]: unknown;

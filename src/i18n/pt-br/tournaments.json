@@ -11,6 +11,8 @@
   "PAYMENT_NOT_PENDING": "Este participante não possui pagamento pendente",
   "MATCH_NOT_FINISHED": "Apenas confrontos finalizados podem ter o placar corrigido",
   "CANNOT_CORRECT_AFTER_NEXT_ROUND": "Não é possível corrigir o placar após a próxima rodada ter sido gerada",
+  "NOT_REGISTERED_IN_TOURNAMENT": "Você não está inscrito neste campeonato",
+  "PAYMENT_REQUIRED_FOR_CHECKIN": "Confirme o pagamento da inscrição antes de realizar o check-in",
   "CANNOT_MODIFY_PARTICIPANTS": "Não é possível alterar participantes após o início do campeonato",
   "MATCH_NOT_FOUND": "Confronto {id} não encontrado neste campeonato",
   "MATCH_ALREADY_FINISHED": "Este confronto já foi finalizado",

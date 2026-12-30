@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
@@ -12,18 +14,28 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { I18nService } from 'nestjs-i18n';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
 import { CACHE_KEYS } from '../common/constants/cache.constants';
 import {
   buildPaginatedResult,
   type PaginatedResult,
 } from '../common/dto/pagination-query.dto';
+import { NotificationType } from '../notifications/enums/notification-type.enum';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PlansService } from '../plans/plans.service';
+import { Ticket } from '../tickets/entities/ticket.entity';
+import { TicketStatus } from '../tickets/enums/ticket-status.enum';
+import { TournamentParticipant } from '../tournaments/entities/tournament-participant.entity';
+import { ParticipantPaymentStatus } from '../tournaments/enums';
 import { User } from '../users/entities/user.entity';
 import { UserPlan, UserRole } from '../users/enums';
 import { CancelSubscriptionDto } from './dto/cancel-subscription.dto';
 import { CreateCheckoutDto } from './dto/create-checkout.dto';
+import { CreateCouponDto } from './dto/create-coupon.dto';
 import { FilterSubscriptionsQueryDto } from './dto/filter-subscriptions-query.dto';
+import { UpdateCouponDto } from './dto/update-coupon.dto';
 import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
+import { PromoCoupon } from './entities/promo-coupon.entity';
 import { Subscription } from './entities/subscription.entity';
 import { BillingProvider, SubscriptionStatus } from './enums';
 import { MercadoPagoProvider } from './providers/mercado-pago.provider';
@@ -31,13 +43,25 @@ import { MercadoPagoProvider } from './providers/mercado-pago.provider';
 export interface CheckoutResponse {
   subscriptionId: string;
   planId: string;
+  originalAmountCents: number;
+  discountCents: number;
   amountCents: number;
+  couponCode: string | null;
   currency: string;
   provider: BillingProvider;
   status: SubscriptionStatus;
   isSandbox: boolean;
   checkoutUrl: string;
   externalReference: string;
+}
+
+export interface CouponValidationResponse {
+  valid: true;
+  code: string;
+  planId: string;
+  originalAmountCents: number;
+  discountCents: number;
+  finalAmountCents: number;
 }
 
 export interface MySubscriptionResponse {
@@ -76,7 +100,41 @@ export class BillingService {
     private readonly dataSource: DataSource,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
+
+  async validateCoupon(
+    code: string,
+    planId: string,
+    lang?: string,
+  ): Promise<CouponValidationResponse> {
+    const plan = await this.plansService.findOne(planId, lang);
+    if (
+      plan.id === String(UserPlan.FREE) ||
+      plan.isEnterprise ||
+      plan.price <= 0
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.INVALID_PLAN_FOR_CHECKOUT', { lang }),
+      );
+    }
+
+    const coupon = await this.findAndValidateCouponEntity(code, plan.id, lang);
+    const { discountCents, finalAmountCents } = this.computeDiscount(
+      plan.price,
+      coupon,
+    );
+
+    return {
+      valid: true,
+      code: coupon.code,
+      planId: plan.id,
+      originalAmountCents: plan.price,
+      discountCents,
+      finalAmountCents,
+    };
+  }
 
   async createCheckout(
     user: User,
@@ -95,12 +153,47 @@ export class BillingService {
       );
     }
 
+    let finalAmountCents = plan.price;
+    let discountCents = 0;
+    let appliedCouponCode: string | null = null;
+
+    if (dto.couponCode?.trim()) {
+      const coupon = await this.findAndValidateCouponEntity(
+        dto.couponCode,
+        plan.id,
+        lang,
+      );
+
+      // Reserva atômica de uso do cupom
+      const couponRepo = this.dataSource.getRepository(PromoCoupon);
+      const reserve = await couponRepo
+        .createQueryBuilder()
+        .update(PromoCoupon)
+        .set({ usedCount: () => '"usedCount" + 1' })
+        .where(
+          'id = :id AND "isActive" = true AND ("maxUses" IS NULL OR "usedCount" < "maxUses")',
+          { id: coupon.id },
+        )
+        .execute();
+
+      if (!reserve.affected) {
+        throw new BadRequestException(
+          this.i18n.translate('billing.COUPON_LIMIT_REACHED', { lang }),
+        );
+      }
+
+      const calculated = this.computeDiscount(plan.price, coupon);
+      discountCents = calculated.discountCents;
+      finalAmountCents = calculated.finalAmountCents;
+      appliedCouponCode = coupon.code;
+    }
+
     const externalReference = `sub_${user.id.slice(0, 8)}_${Date.now()}_${randomUUID().slice(0, 8)}`;
 
     const session = await this.mercadoPagoProvider.createCheckoutSession({
       planId: plan.id,
       planName: plan.name,
-      amountCents: plan.price,
+      amountCents: finalAmountCents,
       currency: plan.currency,
       payerEmail: user.email,
       externalReference,
@@ -114,17 +207,36 @@ export class BillingService {
       externalSubscriptionId: session.externalSubscriptionId,
       checkoutUrl: session.checkoutUrl,
       status: SubscriptionStatus.PENDING,
-      amountCents: plan.price,
+      amountCents: finalAmountCents,
+      couponCode: appliedCouponCode,
+      discountCents,
       currency: plan.currency,
       isSandbox: session.isSandbox,
     });
 
     const saved = await this.subscriptionsRepository.save(subscription);
 
+    await this.auditService?.log({
+      actorId: user.id,
+      action: 'billing.checkout',
+      resourceType: 'subscription',
+      resourceId: saved.id,
+      metadata: {
+        planId: saved.planId,
+        amountCents: saved.amountCents,
+        couponCode: appliedCouponCode,
+        discountCents,
+        isSandbox: saved.isSandbox,
+      },
+    });
+
     return {
       subscriptionId: saved.id,
       planId: saved.planId,
+      originalAmountCents: plan.price,
+      discountCents,
       amountCents: saved.amountCents,
+      couponCode: appliedCouponCode,
       currency: saved.currency,
       provider: saved.provider,
       status: saved.status,
@@ -188,6 +300,14 @@ export class BillingService {
       await this.invalidateUserPlanCaches(user.id);
     }
 
+    await this.auditService?.log({
+      actorId: user.id,
+      action: 'billing.subscription_cancelled',
+      resourceType: 'subscription',
+      resourceId: updated.id,
+      metadata: { immediate, planId: updated.planId },
+    });
+
     return updated;
   }
 
@@ -234,6 +354,13 @@ export class BillingService {
     );
 
     await this.invalidateUserPlanCaches(activated.userId);
+    await this.auditService?.log({
+      actorId: user.id,
+      action: 'billing.subscription_activated',
+      resourceType: 'subscription',
+      resourceId: activated.id,
+      metadata: { planId: activated.planId, sandbox: true },
+    });
     return activated;
   }
 
@@ -277,6 +404,18 @@ export class BillingService {
     const mappedStatus = this.mapMercadoPagoStatus(resolvedStatus);
 
     let affectedUserId: string | null = null;
+    let affectedTournamentId: string | null = null;
+    let ticketNotification: {
+      userId: string;
+      quantity: number;
+      tournamentId: string;
+    } | null = null;
+    let entryNotification: {
+      userId: string;
+      tournamentId: string;
+    } | null = null;
+    let processedDomain: 'subscription' | 'ticket' | 'entry' | 'unmatched' =
+      'unmatched';
     let isDuplicate = false;
 
     await this.dataSource.transaction(async (manager) => {
@@ -298,6 +437,78 @@ export class BillingService {
       });
       await manager.save(PaymentWebhookEvent, webhookEvent);
 
+      if (!mappedStatus) {
+        return;
+      }
+
+      // 1. Pagamento de ingressos (external_reference: tkt_*)
+      if (externalReference?.startsWith('tkt_')) {
+        const tickets = await manager.find(Ticket, {
+          where: { orderReference: externalReference },
+        });
+        if (tickets.length === 0) {
+          return;
+        }
+
+        const nextTicketStatus =
+          mappedStatus === SubscriptionStatus.ACTIVE
+            ? TicketStatus.VALID
+            : mappedStatus === SubscriptionStatus.CANCELLED
+              ? TicketStatus.REFUNDED
+              : TicketStatus.CANCELLED;
+
+        await manager.update(
+          Ticket,
+          { orderReference: externalReference },
+          { status: nextTicketStatus },
+        );
+        processedDomain = 'ticket';
+
+        if (nextTicketStatus === TicketStatus.VALID) {
+          ticketNotification = {
+            userId: tickets[0].buyerId,
+            quantity: tickets.length,
+            tournamentId: tickets[0].tournamentId,
+          };
+        }
+        return;
+      }
+
+      // 2. Taxa de inscrição em torneio (external_reference: entry_*)
+      if (externalReference?.startsWith('entry_')) {
+        const participant = await manager.findOne(TournamentParticipant, {
+          where: { entryPaymentReference: externalReference },
+        });
+        if (!participant) {
+          return;
+        }
+
+        const nextPaymentStatus =
+          mappedStatus === SubscriptionStatus.ACTIVE
+            ? ParticipantPaymentStatus.CONFIRMED
+            : ParticipantPaymentStatus.REFUNDED;
+
+        await manager.update(
+          TournamentParticipant,
+          { id: participant.id },
+          { paymentStatus: nextPaymentStatus },
+        );
+        processedDomain = 'entry';
+        affectedTournamentId = participant.tournamentId;
+
+        if (
+          nextPaymentStatus === ParticipantPaymentStatus.CONFIRMED &&
+          participant.userId
+        ) {
+          entryNotification = {
+            userId: participant.userId,
+            tournamentId: participant.tournamentId,
+          };
+        }
+        return;
+      }
+
+      // 3. Assinatura SaaS (sub_* ou externalSubscriptionId)
       const subscription = externalReference
         ? await manager.findOne(Subscription, { where: { externalReference } })
         : dataId
@@ -306,10 +517,11 @@ export class BillingService {
             })
           : null;
 
-      if (!subscription || !mappedStatus) {
+      if (!subscription) {
         return;
       }
 
+      processedDomain = 'subscription';
       affectedUserId = await this.applyStatusWithManager(
         manager,
         subscription,
@@ -326,7 +538,198 @@ export class BillingService {
       await this.invalidateUserPlanCaches(affectedUserId);
     }
 
+    if (affectedTournamentId) {
+      await this.cacheManager.del(
+        CACHE_KEYS.TOURNAMENT_BY_ID(affectedTournamentId),
+      );
+    }
+
+    if (ticketNotification !== null) {
+      const tn = ticketNotification as {
+        userId: string;
+        quantity: number;
+        tournamentId: string;
+      };
+      await this.notificationsService
+        ?.notify({
+          userId: tn.userId,
+          type: NotificationType.TICKET_CONFIRMED,
+          title: 'Ingresso confirmado!',
+          body: `${tn.quantity} ingresso(s) liberado(s) na sua carteira. Apresente o QR Code na entrada.`,
+          actionUrl: `/tournaments/${tn.tournamentId}`,
+        })
+        .catch(() => {});
+    }
+
+    if (entryNotification !== null) {
+      const en = entryNotification as {
+        userId: string;
+        tournamentId: string;
+      };
+      await this.notificationsService
+        ?.notify({
+          userId: en.userId,
+          type: NotificationType.SYSTEM,
+          title: 'Inscrição confirmada!',
+          body: 'Seu pagamento de inscrição no campeonato foi aprovado.',
+          actionUrl: `/tournaments/${en.tournamentId}`,
+        })
+        .catch(() => {});
+    }
+
+    await this.auditService?.log({
+      actorId: affectedUserId,
+      action: 'billing.webhook_processed',
+      resourceType: processedDomain,
+      resourceId: externalReference ?? dataId ?? eventId,
+      metadata: { eventId, eventType, mappedStatus },
+    });
+
     return { received: true, status: mappedStatus ?? undefined };
+  }
+
+  async createCoupon(
+    dto: CreateCouponDto,
+    actorId: string,
+    lang?: string,
+  ): Promise<PromoCoupon> {
+    if (!dto.discountPercent && !dto.discountCents) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.INVALID_COUPON_DISCOUNT', { lang }),
+      );
+    }
+
+    const repo = this.dataSource.getRepository(PromoCoupon);
+    const code = dto.code.trim().toUpperCase();
+    const existing = await repo.findOne({ where: { code } });
+    if (existing) {
+      throw new ConflictException(
+        this.i18n.translate('billing.COUPON_CODE_EXISTS', { lang }),
+      );
+    }
+
+    const coupon = repo.create({
+      code,
+      description: dto.description?.trim() ?? null,
+      discountPercent: dto.discountPercent ?? null,
+      discountCents: dto.discountCents ?? null,
+      maxUses: dto.maxUses ?? null,
+      applicablePlans: dto.applicablePlans ?? null,
+      expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      isActive: dto.isActive ?? true,
+    });
+
+    const saved = await repo.save(coupon);
+    await this.auditService?.log({
+      actorId,
+      action: 'billing.coupon_created',
+      resourceType: 'promo_coupon',
+      resourceId: saved.id,
+      metadata: { code: saved.code },
+    });
+    return saved;
+  }
+
+  async listCoupons(): Promise<PromoCoupon[]> {
+    return this.dataSource.getRepository(PromoCoupon).find({
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async updateCoupon(
+    id: string,
+    dto: UpdateCouponDto,
+    lang?: string,
+  ): Promise<PromoCoupon> {
+    const repo = this.dataSource.getRepository(PromoCoupon);
+    const coupon = await repo.findOne({ where: { id } });
+    if (!coupon) {
+      throw new NotFoundException(
+        this.i18n.translate('billing.COUPON_NOT_FOUND', { lang }),
+      );
+    }
+
+    if (dto.code !== undefined) coupon.code = dto.code.trim().toUpperCase();
+    if (dto.description !== undefined)
+      coupon.description = dto.description.trim();
+    if (dto.discountPercent !== undefined)
+      coupon.discountPercent = dto.discountPercent;
+    if (dto.discountCents !== undefined)
+      coupon.discountCents = dto.discountCents;
+    if (dto.maxUses !== undefined) coupon.maxUses = dto.maxUses;
+    if (dto.applicablePlans !== undefined)
+      coupon.applicablePlans = dto.applicablePlans;
+    if (dto.expiresAt !== undefined) coupon.expiresAt = new Date(dto.expiresAt);
+    if (dto.isActive !== undefined) coupon.isActive = dto.isActive;
+
+    return repo.save(coupon);
+  }
+
+  async removeCoupon(id: string, lang?: string): Promise<void> {
+    const repo = this.dataSource.getRepository(PromoCoupon);
+    const coupon = await repo.findOne({ where: { id } });
+    if (!coupon) {
+      throw new NotFoundException(
+        this.i18n.translate('billing.COUPON_NOT_FOUND', { lang }),
+      );
+    }
+    await repo.remove(coupon);
+  }
+
+  private async findAndValidateCouponEntity(
+    rawCode: string,
+    planId: string,
+    lang?: string,
+  ): Promise<PromoCoupon> {
+    const code = rawCode.trim().toUpperCase();
+    const coupon = await this.dataSource.getRepository(PromoCoupon).findOne({
+      where: { code, isActive: true },
+    });
+
+    if (!coupon) {
+      throw new NotFoundException(
+        this.i18n.translate('billing.COUPON_NOT_FOUND', { lang }),
+      );
+    }
+
+    if (coupon.expiresAt && coupon.expiresAt < new Date()) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.COUPON_EXPIRED', { lang }),
+      );
+    }
+
+    if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.COUPON_LIMIT_REACHED', { lang }),
+      );
+    }
+
+    if (
+      coupon.applicablePlans &&
+      coupon.applicablePlans.length > 0 &&
+      !coupon.applicablePlans.includes(planId)
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.COUPON_NOT_APPLICABLE', { lang }),
+      );
+    }
+
+    return coupon;
+  }
+
+  private computeDiscount(
+    originalPriceCents: number,
+    coupon: PromoCoupon,
+  ): { discountCents: number; finalAmountCents: number } {
+    const percentDiscount = coupon.discountPercent
+      ? Math.round((originalPriceCents * coupon.discountPercent) / 100)
+      : 0;
+    const fixedDiscount = coupon.discountCents ?? 0;
+    const rawDiscount = Math.max(percentDiscount, fixedDiscount);
+    const finalAmountCents = Math.max(100, originalPriceCents - rawDiscount);
+    const discountCents = Math.max(0, originalPriceCents - finalAmountCents);
+
+    return { discountCents, finalAmountCents };
   }
 
   async findAllAdmin(

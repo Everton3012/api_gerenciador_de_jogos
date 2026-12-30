@@ -6,6 +6,7 @@ import { Tournament } from './entities/tournament.entity';
 import { TournamentParticipant } from './entities/tournament-participant.entity';
 import { TournamentMatch } from './entities/tournament-match.entity';
 import { GamesModule } from '../games/games.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PlansModule } from '../plans/plans.module';
 
 @Module({
@@ -17,6 +18,7 @@ import { PlansModule } from '../plans/plans.module';
     ]),
     GamesModule,
     PlansModule,
+    NotificationsModule,
   ],
   controllers: [TournamentsController],
   providers: [TournamentsService],

@@ -148,6 +148,23 @@ export class TournamentsController {
     );
   }
 
+  @Post(':id/participants/check-in')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Realizar check-in pré-torneio do participante autenticado (inscrições abertas)',
+  })
+  @ApiResponse({ status: 200, description: 'Check-in registrado' })
+  checkInParticipant(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.tournamentsService.checkInParticipant(id, user, lang);
+  }
+
   @Post(':id/participants/:participantId/confirm-payment')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

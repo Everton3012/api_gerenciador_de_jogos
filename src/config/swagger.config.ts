@@ -41,6 +41,7 @@ export function buildSwaggerConfig() {
     .addTag('notifications', 'Notificações in-app e contagem de não lidas')
     .addTag('collections', 'Coleções/listas personalizadas e públicas de jogos')
     .addTag('rankings', 'Rankings públicos de jogadores por jogo e categoria')
+    .addTag('audit', 'Logs de auditoria financeira e administrativa (Admin)')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

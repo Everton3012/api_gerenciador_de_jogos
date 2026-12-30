@@ -1,5 +1,7 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { normalizeUppercase } from '../../common/utils/transform.util';
 import { UserPlan } from '../../users/enums';
 
 export class CreateCheckoutDto {
@@ -11,4 +13,14 @@ export class CreateCheckoutDto {
   @IsString()
   @IsIn([UserPlan.BASIC, UserPlan.PRO])
   planId: string;
+
+  @ApiPropertyOptional({
+    example: 'LANCAMENTO20',
+    description: 'Cupom promocional opcional',
+  })
+  @IsOptional()
+  @Transform(normalizeUppercase)
+  @IsString()
+  @MaxLength(40)
+  couponCode?: string;
 }

@@ -7,21 +7,21 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import {
+  normalizeLowercase,
+  trimString,
+} from '../../common/utils/transform.util';
 
 export class RegisterDto {
   @ApiProperty({ example: 'João Silva' })
-  @Transform(({ value }: { value: unknown }): unknown =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name: string;
 
   @ApiProperty({ example: 'joao@example.com' })
-  @Transform(({ value }: { value: unknown }): unknown =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
+  @Transform(normalizeLowercase)
   @IsEmail()
   @IsNotEmpty()
   @MaxLength(255)

@@ -1,16 +1,20 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { I18nService } from 'nestjs-i18n';
 import { DataSource, Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
 import { MercadoPagoProvider } from '../billing/providers/mercado-pago.provider';
+import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
+import { generateCode } from '../common/utils/string.util';
 import { NotificationType } from '../notifications/enums/notification-type.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Tournament } from '../tournaments/entities/tournament.entity';
@@ -64,6 +68,7 @@ export class TicketsService {
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
     private readonly i18n: I18nService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async createBatch(
@@ -73,7 +78,7 @@ export class TicketsService {
     lang?: string,
   ): Promise<TicketBatch> {
     const tournament = await this.findTournamentOrFail(tournamentId, lang);
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
     this.validateSalesWindow(dto.salesStartsAt, dto.salesEndsAt, lang);
 
     const batch = this.batchesRepository.create({
@@ -127,7 +132,12 @@ export class TicketsService {
       );
     }
 
-    this.assertOwnerOrAdmin(batch.tournament, currentUser, lang);
+    assertOwnerOrAdmin(
+      batch.tournament.createdById,
+      currentUser,
+      this.i18n,
+      lang,
+    );
 
     const nextStartsAt =
       dto.salesStartsAt !== undefined
@@ -247,7 +257,7 @@ export class TicketsService {
           batchId: batch.id,
           tournamentId: batch.tournamentId,
           buyerId: currentUser.id,
-          code: `TKT-${randomBytes(6).toString('hex').toUpperCase()}`,
+          code: generateCode('TKT', 6),
           orderReference,
           status,
           unitPriceCents: batch.priceCents,
@@ -377,7 +387,12 @@ export class TicketsService {
       );
     }
 
-    this.assertOwnerOrAdmin(ticket.tournament, currentUser, lang);
+    assertOwnerOrAdmin(
+      ticket.tournament.createdById,
+      currentUser,
+      this.i18n,
+      lang,
+    );
 
     if (ticket.status === TicketStatus.CHECKED_IN) {
       throw new ConflictException(
@@ -410,6 +425,13 @@ export class TicketsService {
     ticket.status = TicketStatus.CHECKED_IN;
     ticket.checkedInAt = now;
     ticket.checkedInById = currentUser.id;
+    await this.auditService?.log({
+      actorId: currentUser.id,
+      action: 'tickets.checked_in',
+      resourceType: 'ticket',
+      resourceId: ticket.id,
+      metadata: { code: ticket.code, tournamentId: ticket.tournamentId },
+    });
     return ticket;
   }
 
@@ -419,7 +441,7 @@ export class TicketsService {
     lang?: string,
   ): Promise<TournamentTicketsSummary> {
     const tournament = await this.findTournamentOrFail(tournamentId, lang);
-    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+    assertOwnerOrAdmin(tournament.createdById, currentUser, this.i18n, lang);
 
     const [totalBatches, tickets] = await Promise.all([
       this.batchesRepository.count({ where: { tournamentId } }),
@@ -480,21 +502,6 @@ export class TicketsService {
     }
 
     return tournament;
-  }
-
-  private assertOwnerOrAdmin(
-    tournament: Tournament,
-    currentUser: User,
-    lang?: string,
-  ): void {
-    if (
-      tournament.createdById !== currentUser.id &&
-      currentUser.role !== UserRole.ADMIN
-    ) {
-      throw new ForbiddenException(
-        this.i18n.translate('auth.ACCESS_DENIED', { lang }),
-      );
-    }
   }
 
   private validateSalesWindow(
