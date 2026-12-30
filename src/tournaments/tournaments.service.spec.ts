@@ -55,6 +55,7 @@ describe('TournamentsService', () => {
     countTournamentsThisMonth: jest.Mock;
     validateTournamentCreation: jest.Mock;
     validateFeatureAccess: jest.Mock;
+    getUserPlan: jest.Mock;
   };
   let manager: {
     findOne: jest.Mock;
@@ -96,6 +97,7 @@ describe('TournamentsService', () => {
       countTournamentsThisMonth: jest.fn().mockResolvedValue(0),
       validateTournamentCreation: jest.fn().mockResolvedValue(undefined),
       validateFeatureAccess: jest.fn().mockResolvedValue(undefined),
+      getUserPlan: jest.fn().mockResolvedValue({ id: 'free' }),
     };
     manager = {
       findOne: jest.fn(),

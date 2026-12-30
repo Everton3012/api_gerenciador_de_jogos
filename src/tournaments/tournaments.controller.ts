@@ -23,6 +23,7 @@ import { TournamentsService } from './tournaments.service';
 import { CreateTournamentDto } from './dto/create-tournament.dto';
 import { UpdateTournamentDto } from './dto/update-tournament.dto';
 import { AddParticipantDto } from './dto/add-participant.dto';
+import { JoinTournamentByInviteDto } from './dto/join-tournament-by-invite.dto';
 import { RecordTournamentMatchResultDto } from './dto/record-tournament-match-result.dto';
 import { FilterTournamentsQueryDto } from './dto/filter-tournaments-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -49,6 +50,28 @@ export class TournamentsController {
     @I18nLang() lang: string,
   ) {
     return this.tournamentsService.create(createTournamentDto, user, lang);
+  }
+
+  @Post('join/:inviteCode')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Inscrever-se em um campeonato usando código de convite',
+  })
+  @ApiResponse({ status: 201, description: 'Inscrição realizada' })
+  @ApiResponse({ status: 404, description: 'Código de convite inválido' })
+  joinByInviteCode(
+    @Param('inviteCode') inviteCode: string,
+    @Body() dto: JoinTournamentByInviteDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.tournamentsService.joinByInviteCode(
+      inviteCode,
+      dto?.name,
+      user,
+      lang,
+    );
   }
 
   @Get()
@@ -120,6 +143,28 @@ export class TournamentsController {
     return this.tournamentsService.addParticipant(
       id,
       addParticipantDto,
+      user,
+      lang,
+    );
+  }
+
+  @Post(':id/participants/:participantId/confirm-payment')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirmar pagamento de inscrição do participante (dono ou Admin)',
+  })
+  @ApiResponse({ status: 200, description: 'Pagamento confirmado' })
+  confirmParticipantPayment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('participantId', ParseUUIDPipe) participantId: string,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.tournamentsService.confirmParticipantPayment(
+      id,
+      participantId,
       user,
       lang,
     );

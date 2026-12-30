@@ -30,6 +30,15 @@ export function buildSwaggerConfig() {
       'billing',
       'Assinaturas SaaS, checkout Mercado Pago (sandbox/produção) e webhooks idempotentes',
     )
+    .addTag(
+      'tickets',
+      'Lotes de ingressos, venda via Mercado Pago (QR Code), check-in e resumo financeiro',
+    )
+    .addTag(
+      'comments',
+      'Comentários e respostas em jogos, partidas e campeonatos com moderação',
+    )
+    .addTag('notifications', 'Notificações in-app e contagem de não lidas')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

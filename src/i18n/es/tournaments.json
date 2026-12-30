@@ -7,6 +7,8 @@
   "NOT_ENOUGH_PARTICIPANTS": "Se requieren al menos 2 participantes para iniciar el torneo",
   "CANNOT_START_TOURNAMENT": "El torneo no puede iniciarse en su estado actual",
   "TOURNAMENT_NOT_IN_PROGRESS": "El torneo debe estar en curso para registrar resultados",
+  "INVALID_INVITE_CODE": "Código de invitación inválido o torneo no encontrado",
+  "PAYMENT_NOT_PENDING": "Este participante no tiene un pago pendiente",
   "CANNOT_MODIFY_PARTICIPANTS": "No se pueden modificar los participantes después de iniciado el torneo",
   "MATCH_NOT_FOUND": "Partido de torneo {id} no encontrado",
   "MATCH_ALREADY_FINISHED": "Este partido del torneo ya finalizó",

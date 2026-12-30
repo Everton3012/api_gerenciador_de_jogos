@@ -1,0 +1,13 @@
+{
+  "BATCH_NOT_FOUND": "Lote de ingressos {id} não encontrado",
+  "INVALID_SALES_WINDOW": "A data de término das vendas deve ser posterior à data de início",
+  "INVALID_QUANTITY_TOTAL": "A quantidade total não pode ser menor que a quantidade já vendida",
+  "SALES_NOT_OPEN": "As vendas para este lote não estão abertas no momento",
+  "SOLD_OUT": "Não há ingressos suficientes disponíveis neste lote",
+  "ORDER_NOT_FOUND": "Pedido de ingressos não encontrado",
+  "TICKET_NOT_FOUND": "Ingresso com código {code} não encontrado",
+  "ALREADY_CHECKED_IN": "Este ingresso já foi utilizado (check-in realizado)",
+  "TICKET_NOT_VALID": "Este ingresso não está válido para check-in",
+  "SANDBOX_DISABLED_IN_PRODUCTION": "A confirmação sandbox está desabilitada em produção",
+  "NOT_A_SANDBOX_ORDER": "Este pedido não é do tipo sandbox"
+}

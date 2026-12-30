@@ -9,6 +9,7 @@ import {
   Unique,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { ParticipantPaymentStatus } from '../enums';
 import { Tournament } from './tournament.entity';
 
 @Entity('tournament_participants')
@@ -39,6 +40,16 @@ export class TournamentParticipant {
 
   @Column({ type: 'int', nullable: true })
   seed: number | null;
+
+  @Column({
+    type: 'enum',
+    enum: ParticipantPaymentStatus,
+    default: ParticipantPaymentStatus.FREE,
+  })
+  paymentStatus: ParticipantPaymentStatus;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  entryPaymentReference: string | null;
 
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;

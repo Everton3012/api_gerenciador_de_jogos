@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**55 paths**, **30 schemas**, **11 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**70 paths**, **37 schemas**, **14 tags**) e `docs/contracts/api.types.d.ts`.
 
 ---
 
@@ -586,11 +586,445 @@ export interface TournamentSponsor {
 | `GET` | `/statistics/me` | JWT | Resumo de biblioteca, partidas, torneios e uso mensal do plano |
 | `GET` | `/statistics/me/advanced` | JWT (`advancedStats`) | Detalhamento por categoria e por jogo (bom gatilho de upgrade **Pro** com blur/cadeado no plano `free`) |
 
+### 7.6 Ingressos com QR Code & Check-in (`/tickets`)
+
+| Método | Rota | Acesso | Uso no Nuxt |
+|---|---|---|---|
+| `GET` | `/tournaments/:tournamentId/ticket-batches` | Público | Lista lotes ativos com `quantityAvailable` |
+| `POST` | `/tournaments/:tournamentId/ticket-batches` | Dono ou Admin | Cria lote (`name`, `description?`, `priceCents`, `quantityTotal`, `salesStartsAt?`, `salesEndsAt?`, `isActive?`) |
+| `PATCH` | `/tickets/batches/:batchId` | Dono ou Admin | Atualiza lote (não permite `quantityTotal < quantitySold`) |
+| `POST` | `/tickets/checkout` | JWT (`20/60s`) | `{ batchId, quantity }` (`1..10`) — lotes gratuitos saem `valid`; pagos saem `pending` com `checkoutUrl` |
+| `POST` | `/tickets/sandbox/confirm/:orderReference` | JWT | Confirma pedido sandbox em dev (**`403` em produção**) e dispara notificação |
+| `GET` | `/tickets/me` | JWT | Carteira de ingressos do usuário; use `ticket.code` (`TKT-...`) para renderizar o QR Code no Nuxt |
+| `POST` | `/tickets/check-in` | Dono ou Admin | `{ code }` — valida na portaria de forma atômica (`409` se já utilizado) |
+| `GET` | `/tournaments/:tournamentId/tickets/summary` | Dono ou Admin | Resumo financeiro e de check-in do campeonato |
+
+#### Tipos TypeScript (`app/types/tickets.ts`)
+```ts
+export type TicketStatus =
+  | 'pending'
+  | 'valid'
+  | 'checked_in'
+  | 'cancelled'
+  | 'refunded';
+
+export interface PublicTicketBatch {
+  id: string;
+  tournamentId: string;
+  name: string;
+  description: string | null;
+  priceCents: number; // 0 = gratuito
+  currency: string;
+  quantityTotal: number;
+  quantitySold: number;
+  quantityAvailable: number;
+  salesStartsAt: string | null;
+  salesEndsAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Ticket {
+  id: string;
+  batchId: string;
+  tournamentId: string;
+  buyerId: string;
+  code: string; // ex.: "TKT-56C2212AE44B" (renderize como QR Code)
+  orderReference: string;
+  status: TicketStatus;
+  unitPriceCents: number;
+  platformFeeCents: number;
+  isSandbox: boolean;
+  checkoutUrl: string | null;
+  checkedInAt: string | null;
+  checkedInById: string | null;
+  batch?: PublicTicketBatch;
+  tournament?: { id: string; name: string; startDate: string | null };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketCheckoutResponse {
+  orderReference: string;
+  batchId: string;
+  tournamentId: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalAmountCents: number;
+  currency: string;
+  status: TicketStatus;
+  isSandbox: boolean;
+  checkoutUrl: string | null;
+  tickets: Ticket[];
+}
+
+export interface TournamentTicketsSummary {
+  tournamentId: string;
+  totalBatches: number;
+  totalTicketsSold: number;
+  totalCheckedIn: number;
+  grossRevenueCents: number;
+  platformFeesCents: number;
+  netOrganizerRevenueCents: number;
+}
+```
+
+#### Exemplos de Payload / Resposta
+```json
+// POST /tournaments/:tournamentId/ticket-batches (Organizador/Admin)
+{
+  "name": "1º Lote — Arquibancada",
+  "description": "Acesso completo às finais",
+  "priceCents": 1500,
+  "quantityTotal": 100
+}
+
+// POST /tickets/checkout (Comprador)
+{
+  "batchId": "<uuid-do-lote>",
+  "quantity": 2
+}
+
+// Resposta 201 (lote pago em sandbox -> "pending"; lote gratuito -> "valid" imediato)
+{
+  "orderReference": "tkt_11111111_1798591587411_a1b2c3d4",
+  "batchId": "<uuid-do-lote>",
+  "tournamentId": "<uuid-do-torneio>",
+  "quantity": 2,
+  "unitPriceCents": 1500,
+  "totalAmountCents": 3000,
+  "currency": "BRL",
+  "status": "pending",
+  "isSandbox": true,
+  "checkoutUrl": "http://localhost:3001/billing/checkout?provider=mercadopago&...",
+  "tickets": [
+    {
+      "id": "<uuid>",
+      "code": "TKT-56C2212AE44B",
+      "status": "pending",
+      "unitPriceCents": 1500,
+      "platformFeeCents": 150
+    }
+  ]
+}
+
+// POST /tickets/check-in (Organizador/Admin)
+{ "code": "TKT-56C2212AE44B" }
+// 1ª vez -> 200 { ..., "status": "checked_in", "checkedInAt": "..." }
+// 2ª vez -> 409 { "message": "Este ingresso já foi utilizado (check-in realizado)" }
+
+// GET /tournaments/:tournamentId/tickets/summary -> 200
+{
+  "tournamentId": "<uuid-do-torneio>",
+  "totalBatches": 1,
+  "totalTicketsSold": 2,
+  "totalCheckedIn": 1,
+  "grossRevenueCents": 3000,
+  "platformFeesCents": 300,
+  "netOrganizerRevenueCents": 2700
+}
+```
+
+#### Composable pronto: `app/composables/useTickets.ts`
+```ts
+import type {
+  PublicTicketBatch,
+  Ticket,
+  TicketCheckoutResponse,
+  TournamentTicketsSummary,
+} from '~/types/tickets';
+
+export function useTickets() {
+  const { apiFetch } = useApi();
+
+  async function listBatches(tournamentId: string): Promise<PublicTicketBatch[]> {
+    return apiFetch<PublicTicketBatch[]>(
+      `/tournaments/${tournamentId}/ticket-batches`,
+      { skipAuth: true },
+    );
+  }
+
+  async function createBatch(
+    tournamentId: string,
+    body: {
+      name: string;
+      description?: string;
+      priceCents: number;
+      quantityTotal: number;
+      salesStartsAt?: string;
+      salesEndsAt?: string;
+      isActive?: boolean;
+    },
+  ): Promise<PublicTicketBatch> {
+    return apiFetch<PublicTicketBatch>(
+      `/tournaments/${tournamentId}/ticket-batches`,
+      { method: 'POST', body },
+    );
+  }
+
+  async function checkoutTickets(
+    batchId: string,
+    quantity: number,
+  ): Promise<TicketCheckoutResponse> {
+    return apiFetch<TicketCheckoutResponse>('/tickets/checkout', {
+      method: 'POST',
+      body: { batchId, quantity },
+    });
+  }
+
+  async function confirmSandboxOrder(orderReference: string): Promise<Ticket[]> {
+    return apiFetch<Ticket[]>(`/tickets/sandbox/confirm/${orderReference}`, {
+      method: 'POST',
+    });
+  }
+
+  async function getMyTickets(): Promise<Ticket[]> {
+    return apiFetch<Ticket[]>('/tickets/me');
+  }
+
+  async function checkInTicket(code: string): Promise<Ticket> {
+    return apiFetch<Ticket>('/tickets/check-in', {
+      method: 'POST',
+      body: { code: code.trim().toUpperCase() },
+    });
+  }
+
+  async function getSalesSummary(
+    tournamentId: string,
+  ): Promise<TournamentTicketsSummary> {
+    return apiFetch<TournamentTicketsSummary>(
+      `/tournaments/${tournamentId}/tickets/summary`,
+    );
+  }
+
+  return {
+    listBatches,
+    createBatch,
+    checkoutTickets,
+    confirmSandboxOrder,
+    getMyTickets,
+    checkInTicket,
+    getSalesSummary,
+  };
+}
+```
+
+> **Dica de UX (QR Code & Portaria):**
+> - Na carteira `/tickets/me`, renderize `ticket.code` (`TKT-...`) como QR Code usando uma lib leve (ex.: `qrcode` ou `vue-qrcode`), exibindo o código textual logo abaixo para digitação manual caso a câmera falhe.
+> - Na tela do organizador `/tournaments/[id]/check-in`, ofereça leitura de câmera + campo de texto chamando `checkInTicket(code)` e diferencie claramente **verde (`200`)** de **amarelo/vermelho (`409` já utilizado / `400` inválido)**.
+
+---
+
+### 7.7 Inscrição Paga & Convites em 1 Clique
+
+Novos campos em `Tournament`, `TournamentParticipant` e `Match`:
+```ts
+export type ParticipantPaymentStatus =
+  | 'free'
+  | 'pending_payment'
+  | 'confirmed'
+  | 'refunded';
+
+// Campos adicionados em Tournament:
+interface TournamentExtras {
+  inviteCode: string | null;   // ex.: "TRN-4046DB"
+  entryFeeCents: number;       // 0 = gratuito
+  platformFeePercent: number;  // 10 (free/basic), 5 (pro), 0 (enterprise)
+}
+
+// Campos adicionados em TournamentParticipant:
+interface ParticipantExtras {
+  paymentStatus: ParticipantPaymentStatus;
+  entryPaymentReference: string | null;
+}
+
+// Campo adicionado em Match:
+interface MatchExtras {
+  inviteCode: string | null;   // ex.: "MCH-B77802"
+}
+```
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/tournaments/join/:inviteCode` | JWT | Body opcional `{ name? }`. Se `entryFeeCents > 0`, cria com `paymentStatus: 'pending_payment'` |
+| `POST` | `/tournaments/:id/participants/:participantId/confirm-payment` | Dono ou Admin | Move `pending_payment` → `confirmed`, liberando o participante para o `POST /start` |
+| `POST` | `/matches/join/:inviteCode` | JWT | Adiciona o usuário autenticado à partida (valida limite `game.maxPlayers` e duplicidade) |
+
+#### Rotas compartilháveis recomendadas no Nuxt + Botão WhatsApp/Discord
+- `/tournaments/join/[code].vue` → lê `route.params.code`, chama `POST /tournaments/join/${code}` e redireciona para `/tournaments/${res.tournamentId}`.
+- `/matches/join/[code].vue` → lê `route.params.code`, chama `POST /matches/join/${code}` e redireciona para `/matches/${res.id}`.
+```ts
+function buildShareLinks(inviteCode: string, kind: 'tournaments' | 'matches') {
+  const url = `${useRuntimeConfig().public.appUrl}/${kind}/join/${inviteCode}`;
+  const text = encodeURIComponent(`Bora jogar! Entre pelo link: ${url}`);
+  return {
+    url,
+    whatsappUrl: `https://wa.me/?text=${text}`,
+  };
+}
+```
+> **Na tela de inscritos do organizador:** exiba um selo *"Aguardando pagamento"* quando `paymentStatus === 'pending_payment'` com botão **"Confirmar pagamento"** chamando `POST /tournaments/:id/participants/:participantId/confirm-payment` (participantes pendentes não entram no chaveamento ao iniciar).
+
+---
+
+### 7.8 Comentários e Moderação (`/comments`)
+
+| Método | Rota | Acesso | Observação |
+|---|---|---|---|
+| `GET` | `/comments?targetType=tournament\|game\|match&targetId=<uuid>&page&limit` | Público | Lista paginada com autor seguro (`id`, `name`, `avatarUrl`, `role`) |
+| `POST` | `/comments` | JWT (`20/60s`) | `{ targetType, targetId, content, parentId? }` (máx. **1 nível** de resposta; dispara notificação) |
+| `PATCH` | `/comments/:id` | Autor | `{ content }` |
+| `DELETE` | `/comments/:id` | Autor, dono do recurso ou Admin | Soft delete (`204`) |
+
+#### Tipos e Composable: `app/composables/useComments.ts`
+```ts
+export type CommentTargetType = 'tournament' | 'game' | 'match';
+
+export interface CommentAuthor {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  role: 'user' | 'admin';
+}
+
+export interface CommentItem {
+  id: string;
+  targetType: CommentTargetType;
+  targetId: string;
+  authorId: string;
+  author: CommentAuthor;
+  parentId: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCommentPayload {
+  targetType: CommentTargetType;
+  targetId: string;
+  content: string;
+  parentId?: string;
+}
+
+export function useComments() {
+  const { apiFetch } = useApi();
+
+  async function listComments(
+    targetType: CommentTargetType,
+    targetId: string,
+    page = 1,
+    limit = 20,
+  ) {
+    return apiFetch<{
+      data: CommentItem[];
+      meta: { total: number; page: number; limit: number; totalPages: number };
+    }>(`/comments?targetType=${targetType}&targetId=${targetId}&page=${page}&limit=${limit}`, {
+      skipAuth: true,
+    });
+  }
+
+  async function postComment(payload: CreateCommentPayload): Promise<CommentItem> {
+    return apiFetch<CommentItem>('/comments', { method: 'POST', body: payload });
+  }
+
+  async function updateComment(id: string, content: string): Promise<CommentItem> {
+    return apiFetch<CommentItem>(`/comments/${id}`, {
+      method: 'PATCH',
+      body: { content },
+    });
+  }
+
+  async function deleteComment(id: string): Promise<void> {
+    await apiFetch(`/comments/${id}`, { method: 'DELETE' });
+  }
+
+  return { listComments, postComment, updateComment, deleteComment };
+}
+```
+> **Dica de UI:** agrupe localmente os itens com `parentId === null` como comentários raiz e exiba seus filhos (`c.parentId === root.id`) indentados logo abaixo. Esconda o botão *"Responder"* em respostas (`parentId !== null`), pois a API limita a 1 nível.
+
+---
+
+### 7.9 Notificações In-App (`/notifications`)
+
+| Método | Rota | Acesso | Retorno |
+|---|---|---|---|
+| `GET` | `/notifications?page&limit` | JWT | `{ data: NotificationItem[], meta, unreadCount }` |
+| `PATCH` | `/notifications/:id/read` | JWT | Marca 1 notificação como lida |
+| `PATCH` | `/notifications/read-all` | JWT | `{ updated: number }` |
+
+#### Tipos e Composable: `app/composables/useNotifications.ts`
+```ts
+export type NotificationType =
+  | 'tournament_started'
+  | 'tournament_result'
+  | 'ticket_confirmed'
+  | 'new_comment'
+  | 'system';
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  actionUrl: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsListResponse {
+  data: NotificationItem[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+  unreadCount: number;
+}
+
+export function useNotifications() {
+  const { apiFetch } = useApi();
+  const unreadCount = useState<number>('notifications:unread', () => 0);
+  const items = useState<NotificationItem[]>('notifications:items', () => []);
+
+  async function fetchNotifications(page = 1, limit = 20): Promise<NotificationsListResponse> {
+    const res = await apiFetch<NotificationsListResponse>(
+      `/notifications?page=${page}&limit=${limit}`,
+    );
+    unreadCount.value = res.unreadCount;
+    items.value = page === 1 ? res.data : [...items.value, ...res.data];
+    return res;
+  }
+
+  async function markAsRead(notification: NotificationItem): Promise<void> {
+    if (!notification.readAt) {
+      const updated = await apiFetch<NotificationItem>(
+        `/notifications/${notification.id}/read`,
+        { method: 'PATCH' },
+      );
+      notification.readAt = updated.readAt;
+      unreadCount.value = Math.max(0, unreadCount.value - 1);
+    }
+    if (notification.actionUrl) {
+      await navigateTo(notification.actionUrl);
+    }
+  }
+
+  async function markAllAsRead(): Promise<void> {
+    await apiFetch('/notifications/read-all', { method: 'PATCH' });
+    const now = new Date().toISOString();
+    items.value = items.value.map((n) => ({ ...n, readAt: n.readAt ?? now }));
+    unreadCount.value = 0;
+  }
+
+  return { items, unreadCount, fetchNotifications, markAsRead, markAllAsRead };
+}
+```
+> **Dica de UI:** exiba `unreadCount` no badge do sino no header e recarregue `fetchNotifications()` no login e a cada troca de rota autenticada (ou polling leve de 60s).
+
 ---
 
 ## 8. Checklist de Integração & Teste no Nuxt
 
-1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as 11 migrações aplicadas.
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **13 migrações** aplicadas.
 2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
 3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
 4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
@@ -600,3 +1034,7 @@ export interface TournamentSponsor {
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
 9. **Esqueci a senha:** exibir aviso *"em breve"* em `/forgot-password` enquanto o backend não possui SMTP/Resend.
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **70 paths / 37 schemas / 14 tags** atuais.
+12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'` e confirmar via botão do organizador (`confirm-payment`).
+13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
+14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.

@@ -1547,6 +1547,41 @@
         ]
       }
     },
+    "/matches/join/{inviteCode}": {
+      "post": {
+        "operationId": "MatchesController_joinByInviteCode",
+        "parameters": [
+          {
+            "name": "inviteCode",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jogador adicionado à partida"
+          },
+          "404": {
+            "description": "Código de convite inválido"
+          },
+          "409": {
+            "description": "Jogador já está na partida"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Entrar em uma partida usando código de convite",
+        "tags": [
+          "matches"
+        ]
+      }
+    },
     "/matches/{id}": {
       "get": {
         "operationId": "MatchesController_findOne",
@@ -1945,6 +1980,48 @@
         ]
       }
     },
+    "/tournaments/join/{inviteCode}": {
+      "post": {
+        "operationId": "TournamentsController_joinByInviteCode",
+        "parameters": [
+          {
+            "name": "inviteCode",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinTournamentByInviteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Inscrição realizada"
+          },
+          "404": {
+            "description": "Código de convite inválido"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Inscrever-se em um campeonato usando código de convite",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
     "/tournaments/{id}": {
       "get": {
         "operationId": "TournamentsController_findOne",
@@ -2094,6 +2171,43 @@
           }
         ],
         "summary": "Inscrever participante no campeonato",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
+    "/tournaments/{id}/participants/{participantId}/confirm-payment": {
+      "post": {
+        "operationId": "TournamentsController_confirmParticipantPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "participantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagamento confirmado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar pagamento de inscrição do participante (dono ou Admin)",
         "tags": [
           "tournaments"
         ]
@@ -2813,6 +2927,496 @@
           "billing"
         ]
       }
+    },
+    "/tournaments/{tournamentId}/ticket-batches": {
+      "get": {
+        "operationId": "TicketsController_listBatches",
+        "parameters": [
+          {
+            "name": "tournamentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Listar lotes de ingressos disponíveis para um campeonato (público)",
+        "tags": [
+          "tickets"
+        ]
+      },
+      "post": {
+        "operationId": "TicketsController_createBatch",
+        "parameters": [
+          {
+            "name": "tournamentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTicketBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar lote de ingressos para um campeonato (dono ou Admin)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tournaments/{tournamentId}/tickets/summary": {
+      "get": {
+        "operationId": "TicketsController_getSalesSummary",
+        "parameters": [
+          {
+            "name": "tournamentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resumo de vendas, taxas da plataforma e check-ins (dono ou Admin)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tickets/batches/{batchId}": {
+      "patch": {
+        "operationId": "TicketsController_updateBatch",
+        "parameters": [
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTicketBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar lote de ingressos (dono ou Admin)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tickets/checkout": {
+      "post": {
+        "operationId": "TicketsController_checkout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutTicketsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pedido criado com códigos de QR"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reservar e iniciar compra de ingressos (gratuitos saem válidos imediatamente)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tickets/sandbox/confirm/{orderReference}": {
+      "post": {
+        "operationId": "TicketsController_confirmSandbox",
+        "parameters": [
+          {
+            "name": "orderReference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar pedido sandbox de ingressos (bloqueado em produção)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tickets/me": {
+      "get": {
+        "operationId": "TicketsController_getMyTickets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Carteira de ingressos do usuário autenticado (com códigos QR)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/tickets/check-in": {
+      "post": {
+        "operationId": "TicketsController_checkIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInTicketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Check-in confirmado"
+          },
+          "409": {
+            "description": "Ingresso já utilizado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Validar ingresso na portaria (check-in atômico, dono ou Admin)",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/comments": {
+      "get": {
+        "operationId": "CommentsController_findByTarget",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "targetType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "tournament",
+              "type": "string",
+              "enum": [
+                "tournament",
+                "game",
+                "match"
+              ]
+            }
+          },
+          {
+            "name": "targetId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "550e8400-e29b-41d4-a716-446655440000",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de comentários"
+          }
+        },
+        "summary": "Listar comentários de um jogo, partida ou campeonato (público)",
+        "tags": [
+          "comments"
+        ]
+      },
+      "post": {
+        "operationId": "CommentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comentário publicado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Publicar comentário ou resposta (1 nível)",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/comments/{id}": {
+      "patch": {
+        "operationId": "CommentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCommentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar próprio comentário",
+        "tags": [
+          "comments"
+        ]
+      },
+      "delete": {
+        "operationId": "CommentsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover comentário (autor, dono do recurso ou Admin)",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "NotificationsController_findMine",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de notificações"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar notificações do usuário autenticado (com unreadCount)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationsController_markAllAsRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Marcar todas as notificações como lidas",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationsController_markAsRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Marcar uma notificação como lida",
+        "tags": [
+          "notifications"
+        ]
+      }
     }
   },
   "info": {
@@ -2865,6 +3469,18 @@
     {
       "name": "billing",
       "description": "Assinaturas SaaS, checkout Mercado Pago (sandbox/produção) e webhooks idempotentes"
+    },
+    {
+      "name": "tickets",
+      "description": "Lotes de ingressos, venda via Mercado Pago (QR Code), check-in e resumo financeiro"
+    },
+    {
+      "name": "comments",
+      "description": "Comentários e respostas em jogos, partidas e campeonatos com moderação"
+    },
+    {
+      "name": "notifications",
+      "description": "Notificações in-app e contagem de não lidas"
     }
   ],
   "servers": [
@@ -3621,12 +4237,28 @@
             "items": {
               "$ref": "#/components/schemas/TournamentSponsorDto"
             }
+          },
+          "entryFeeCents": {
+            "type": "number",
+            "example": 2000,
+            "default": 0,
+            "description": "Taxa de inscrição em centavos (0 = gratuito)"
           }
         },
         "required": [
           "name",
           "gameId"
         ]
+      },
+      "JoinTournamentByInviteDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Time Alpha",
+            "description": "Nome do participante ou equipe (usa o nome do usuário caso omitido)"
+          }
+        }
       },
       "UpdateTournamentDto": {
         "type": "object",
@@ -3665,6 +4297,11 @@
             "items": {
               "$ref": "#/components/schemas/TournamentSponsorDto"
             }
+          },
+          "entryFeeCents": {
+            "type": "number",
+            "example": 2000,
+            "description": "Taxa de inscrição em centavos (0 = gratuito)"
           }
         }
       },
@@ -3885,6 +4522,158 @@
             "description": "Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual"
           }
         }
+      },
+      "CreateTicketBatchDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "1º Lote — Arquibancada"
+          },
+          "description": {
+            "type": "string",
+            "example": "Acesso completo ao dia das finais"
+          },
+          "priceCents": {
+            "type": "number",
+            "example": 1500,
+            "description": "Preço unitário em centavos (0 = gratuito)"
+          },
+          "quantityTotal": {
+            "type": "number",
+            "example": 100,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salesStartsAt": {
+            "type": "string",
+            "example": "2027-01-01T00:00:00.000Z"
+          },
+          "salesEndsAt": {
+            "type": "string",
+            "example": "2027-02-01T00:00:00.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name",
+          "priceCents",
+          "quantityTotal"
+        ]
+      },
+      "UpdateTicketBatchDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "1º Lote — Arquibancada"
+          },
+          "description": {
+            "type": "string",
+            "example": "Acesso completo ao dia das finais"
+          },
+          "priceCents": {
+            "type": "number",
+            "example": 1500,
+            "description": "Preço unitário em centavos (0 = gratuito)"
+          },
+          "quantityTotal": {
+            "type": "number",
+            "example": 100,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salesStartsAt": {
+            "type": "string",
+            "example": "2027-01-01T00:00:00.000Z"
+          },
+          "salesEndsAt": {
+            "type": "string",
+            "example": "2027-02-01T00:00:00.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "CheckoutTicketsDto": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 2,
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "batchId",
+          "quantity"
+        ]
+      },
+      "CheckInTicketDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "TKT-A1B2C3D4E5F6"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "CreateCommentDto": {
+        "type": "object",
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "enum": [
+              "tournament",
+              "game",
+              "match"
+            ],
+            "example": "tournament"
+          },
+          "targetId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "content": {
+            "type": "string",
+            "example": "Que campeonato incrível, bora para a final!"
+          },
+          "parentId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440001",
+            "description": "UUID do comentário pai (máximo 1 nível de resposta)"
+          }
+        },
+        "required": [
+          "targetType",
+          "targetId",
+          "content"
+        ]
+      },
+      "UpdateCommentDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "example": "Comentário atualizado"
+          }
+        },
+        "required": [
+          "content"
+        ]
       }
     }
   }

@@ -27,6 +27,12 @@ import { AdsController } from '../ads/ads.controller';
 import { AdsService } from '../ads/ads.service';
 import { BillingController } from '../billing/billing.controller';
 import { BillingService } from '../billing/billing.service';
+import { TicketsController } from '../tickets/tickets.controller';
+import { TicketsService } from '../tickets/tickets.service';
+import { CommentsController } from '../comments/comments.controller';
+import { CommentsService } from '../comments/comments.service';
+import { NotificationsController } from '../notifications/notifications.controller';
+import { NotificationsService } from '../notifications/notifications.service';
 import { buildSwaggerConfig } from '../config/swagger.config';
 
 const noop = () => ({});
@@ -44,6 +50,9 @@ const noop = () => ({});
     StatisticsController,
     AdsController,
     BillingController,
+    TicketsController,
+    CommentsController,
+    NotificationsController,
   ],
   providers: [
     { provide: AppService, useValue: noop },
@@ -57,6 +66,9 @@ const noop = () => ({});
     { provide: StatisticsService, useValue: noop },
     { provide: AdsService, useValue: noop },
     { provide: BillingService, useValue: noop },
+    { provide: TicketsService, useValue: noop },
+    { provide: CommentsService, useValue: noop },
+    { provide: NotificationsService, useValue: noop },
     { provide: ConfigService, useValue: { get: () => undefined } },
     { provide: I18nService, useValue: { translate: (k: string) => k } },
   ],

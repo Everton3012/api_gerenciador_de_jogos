@@ -1,0 +1,6 @@
+{
+  "COMMENT_NOT_FOUND": "Comentário {id} não encontrado",
+  "TARGET_NOT_FOUND": "Recurso alvo do comentário não encontrado",
+  "INVALID_PARENT_COMMENT": "Comentário pai inválido para este recurso",
+  "MAX_REPLY_DEPTH": "Respostas são permitidas apenas em 1 nível"
+}

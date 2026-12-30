@@ -16,6 +16,6 @@ import { MercadoPagoProvider } from './providers/mercado-pago.provider';
   ],
   controllers: [BillingController],
   providers: [BillingService, MercadoPagoProvider],
-  exports: [BillingService],
+  exports: [BillingService, MercadoPagoProvider],
 })
 export class BillingModule {}

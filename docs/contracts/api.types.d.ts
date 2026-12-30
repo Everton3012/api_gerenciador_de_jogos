@@ -508,6 +508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/matches/join/{inviteCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Entrar em uma partida usando código de convite */
+        post: operations["MatchesController_joinByInviteCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/matches/{id}": {
         parameters: {
             query?: never;
@@ -596,6 +613,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tournaments/join/{inviteCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inscrever-se em um campeonato usando código de convite */
+        post: operations["TournamentsController_joinByInviteCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tournaments/{id}": {
         parameters: {
             query?: never;
@@ -643,6 +677,23 @@ export interface paths {
         put?: never;
         /** Inscrever participante no campeonato */
         post: operations["TournamentsController_addParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tournaments/{id}/participants/{participantId}/confirm-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar pagamento de inscrição do participante (dono ou Admin) */
+        post: operations["TournamentsController_confirmParticipantPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -956,6 +1007,213 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/tournaments/{tournamentId}/ticket-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar lotes de ingressos disponíveis para um campeonato (público) */
+        get: operations["TicketsController_listBatches"];
+        put?: never;
+        /** Criar lote de ingressos para um campeonato (dono ou Admin) */
+        post: operations["TicketsController_createBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tournaments/{tournamentId}/tickets/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resumo de vendas, taxas da plataforma e check-ins (dono ou Admin) */
+        get: operations["TicketsController_getSalesSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/batches/{batchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Atualizar lote de ingressos (dono ou Admin) */
+        patch: operations["TicketsController_updateBatch"];
+        trace?: never;
+    };
+    "/tickets/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reservar e iniciar compra de ingressos (gratuitos saem válidos imediatamente) */
+        post: operations["TicketsController_checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/sandbox/confirm/{orderReference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar pedido sandbox de ingressos (bloqueado em produção) */
+        post: operations["TicketsController_confirmSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Carteira de ingressos do usuário autenticado (com códigos QR) */
+        get: operations["TicketsController_getMyTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validar ingresso na portaria (check-in atômico, dono ou Admin) */
+        post: operations["TicketsController_checkIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar comentários de um jogo, partida ou campeonato (público) */
+        get: operations["CommentsController_findByTarget"];
+        put?: never;
+        /** Publicar comentário ou resposta (1 nível) */
+        post: operations["CommentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover comentário (autor, dono do recurso ou Admin) */
+        delete: operations["CommentsController_remove"];
+        options?: never;
+        head?: never;
+        /** Editar próprio comentário */
+        patch: operations["CommentsController_update"];
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar notificações do usuário autenticado (com unreadCount) */
+        get: operations["NotificationsController_findMine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Marcar todas as notificações como lidas */
+        patch: operations["NotificationsController_markAllAsRead"];
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Marcar uma notificação como lida */
+        patch: operations["NotificationsController_markAsRead"];
         trace?: never;
     };
 }
@@ -1377,6 +1635,19 @@ export interface components {
             endDate?: string;
             /** @description Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise) */
             sponsors?: components["schemas"]["TournamentSponsorDto"][];
+            /**
+             * @description Taxa de inscrição em centavos (0 = gratuito)
+             * @default 0
+             * @example 2000
+             */
+            entryFeeCents: number;
+        };
+        JoinTournamentByInviteDto: {
+            /**
+             * @description Nome do participante ou equipe (usa o nome do usuário caso omitido)
+             * @example Time Alpha
+             */
+            name?: string;
         };
         UpdateTournamentDto: {
             /** @example Copa Society Verão 2027 - Edição Especial */
@@ -1389,6 +1660,11 @@ export interface components {
             endDate?: string;
             /** @description Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise) */
             sponsors?: components["schemas"]["TournamentSponsorDto"][];
+            /**
+             * @description Taxa de inscrição em centavos (0 = gratuito)
+             * @example 2000
+             */
+            entryFeeCents?: number;
         };
         AddParticipantDto: {
             /**
@@ -1493,6 +1769,74 @@ export interface components {
              * @default false
              */
             immediate: boolean;
+        };
+        CreateTicketBatchDto: {
+            /** @example 1º Lote — Arquibancada */
+            name: string;
+            /** @example Acesso completo ao dia das finais */
+            description?: string;
+            /**
+             * @description Preço unitário em centavos (0 = gratuito)
+             * @example 1500
+             */
+            priceCents: number;
+            /** @example 100 */
+            quantityTotal: number;
+            /** @example 2027-01-01T00:00:00.000Z */
+            salesStartsAt?: string;
+            /** @example 2027-02-01T00:00:00.000Z */
+            salesEndsAt?: string;
+            /** @default true */
+            isActive: boolean;
+        };
+        UpdateTicketBatchDto: {
+            /** @example 1º Lote — Arquibancada */
+            name?: string;
+            /** @example Acesso completo ao dia das finais */
+            description?: string;
+            /**
+             * @description Preço unitário em centavos (0 = gratuito)
+             * @example 1500
+             */
+            priceCents?: number;
+            /** @example 100 */
+            quantityTotal?: number;
+            /** @example 2027-01-01T00:00:00.000Z */
+            salesStartsAt?: string;
+            /** @example 2027-02-01T00:00:00.000Z */
+            salesEndsAt?: string;
+            /** @default true */
+            isActive: boolean;
+        };
+        CheckoutTicketsDto: {
+            /** @example 550e8400-e29b-41d4-a716-446655440000 */
+            batchId: string;
+            /** @example 2 */
+            quantity: number;
+        };
+        CheckInTicketDto: {
+            /** @example TKT-A1B2C3D4E5F6 */
+            code: string;
+        };
+        CreateCommentDto: {
+            /**
+             * @example tournament
+             * @enum {string}
+             */
+            targetType: "tournament" | "game" | "match";
+            /** @example 550e8400-e29b-41d4-a716-446655440000 */
+            targetId: string;
+            /** @example Que campeonato incrível, bora para a final! */
+            content: string;
+            /**
+             * @description UUID do comentário pai (máximo 1 nível de resposta)
+             * @example 550e8400-e29b-41d4-a716-446655440001
+             */
+            parentId?: string;
+        };
+        UpdateCommentDto: {
+            /** @example Comentário atualizado */
+            content: string;
         };
     };
     responses: never;
@@ -2731,6 +3075,40 @@ export interface operations {
             };
         };
     };
+    MatchesController_joinByInviteCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jogador adicionado à partida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Código de convite inválido */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Jogador já está na partida */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MatchesController_findOne: {
         parameters: {
             query?: never;
@@ -3032,6 +3410,37 @@ export interface operations {
             };
         };
     };
+    TournamentsController_joinByInviteCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinTournamentByInviteDto"];
+            };
+        };
+        responses: {
+            /** @description Inscrição realizada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Código de convite inválido */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TournamentsController_findOne: {
         parameters: {
             query?: never;
@@ -3140,6 +3549,27 @@ export interface operations {
         responses: {
             /** @description Participante inscrito */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TournamentsController_confirmParticipantPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                participantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pagamento confirmado */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3573,6 +4003,325 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_listBatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournamentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_createBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournamentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTicketBatchDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_getSalesSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournamentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_updateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTicketBatchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutTicketsDto"];
+            };
+        };
+        responses: {
+            /** @description Pedido criado com códigos de QR */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_confirmSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderReference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_getMyTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TicketsController_checkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInTicketDto"];
+            };
+        };
+        responses: {
+            /** @description Check-in confirmado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ingresso já utilizado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommentsController_findByTarget: {
+        parameters: {
+            query: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+                targetType: "tournament" | "game" | "match";
+                targetId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada de comentários */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCommentDto"];
+            };
+        };
+        responses: {
+            /** @description Comentário publicado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommentsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CommentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCommentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_findMine: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada de notificações */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_markAllAsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_markAsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

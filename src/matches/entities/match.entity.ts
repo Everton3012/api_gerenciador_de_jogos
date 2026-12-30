@@ -59,6 +59,9 @@ export class Match {
   @Column({ type: 'timestamp', nullable: true })
   finishedAt: Date | null;
 
+  @Column({ type: 'varchar', length: 20, unique: true, nullable: true })
+  inviteCode: string | null;
+
   @ManyToOne(() => User)
   @JoinColumn({ name: 'createdById' })
   createdBy: User;

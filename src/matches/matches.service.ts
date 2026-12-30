@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -143,6 +145,7 @@ export class MatchesService {
       createdById: currentUser.id,
       players,
       status: MatchStatus.WAITING_TEAMS,
+      inviteCode: `MCH-${randomBytes(3).toString('hex').toUpperCase()}`,
     });
 
     const saved = await this.matchesRepository.save(match);
@@ -578,6 +581,55 @@ export class MatchesService {
       this.cacheManager.del(CACHE_KEYS.MATCH_BY_ID(id)),
       this.cacheManager.del(CACHE_KEYS.MATCHES_ALL),
     ]);
+  }
+
+  async joinByInviteCode(
+    inviteCode: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Match> {
+    const normalized = inviteCode.trim().toUpperCase();
+    const match = await this.matchesRepository.findOne({
+      where: { inviteCode: normalized },
+      relations: ['game', 'players'],
+    });
+
+    if (!match) {
+      throw new NotFoundException(
+        this.i18n.translate('matches.INVALID_INVITE_CODE', { lang }),
+      );
+    }
+
+    if (
+      match.status !== MatchStatus.PENDING &&
+      match.status !== MatchStatus.WAITING_TEAMS
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.MATCH_ALREADY_STARTED', { lang }),
+      );
+    }
+
+    const currentPlayers = match.players ?? [];
+    if (currentPlayers.some((player) => player.id === currentUser.id)) {
+      throw new ConflictException(
+        this.i18n.translate('matches.ALREADY_IN_MATCH', { lang }),
+      );
+    }
+
+    if (currentPlayers.length >= match.game.maxPlayers) {
+      throw new BadRequestException(
+        this.i18n.translate('matches.MATCH_FULL', { lang }),
+      );
+    }
+
+    match.players = [...currentPlayers, currentUser];
+    await this.matchesRepository.save(match);
+    await Promise.all([
+      this.cacheManager.del(CACHE_KEYS.MATCH_BY_ID(match.id)),
+      this.cacheManager.del(CACHE_KEYS.MATCHES_ALL),
+    ]);
+
+    return this.findOne(match.id, lang);
   }
 
   private shuffleArray<T>(array: T[], seed?: string): T[] {

@@ -1,0 +1,13 @@
+{
+  "BATCH_NOT_FOUND": "Ticket batch {id} not found",
+  "INVALID_SALES_WINDOW": "Sales end date must be after start date",
+  "INVALID_QUANTITY_TOTAL": "Total quantity cannot be lower than already sold quantity",
+  "SALES_NOT_OPEN": "Sales for this ticket batch are not open",
+  "SOLD_OUT": "Not enough tickets available in this batch",
+  "ORDER_NOT_FOUND": "Ticket order not found",
+  "TICKET_NOT_FOUND": "Ticket with code {code} not found",
+  "ALREADY_CHECKED_IN": "This ticket has already been checked in",
+  "TICKET_NOT_VALID": "This ticket is not valid for check-in",
+  "SANDBOX_DISABLED_IN_PRODUCTION": "Sandbox confirmation is disabled in production",
+  "NOT_A_SANDBOX_ORDER": "This order is not a sandbox order"
+}

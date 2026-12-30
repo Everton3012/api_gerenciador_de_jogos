@@ -22,6 +22,9 @@ import { TournamentsModule } from './tournaments/tournaments.module';
 import { StatisticsModule } from './statistics/statistics.module';
 import { AdsModule } from './ads/ads.module';
 import { BillingModule } from './billing/billing.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { CommentsModule } from './comments/comments.module';
+import { TicketsModule } from './tickets/tickets.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { CACHE_TTL_MS } from './common/constants/cache.constants';
@@ -63,6 +66,9 @@ import { validateEnv } from './config/env.validation';
     StatisticsModule,
     AdsModule,
     BillingModule,
+    NotificationsModule,
+    CommentsModule,
+    TicketsModule,
   ],
   controllers: [AppController],
   providers: [

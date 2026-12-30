@@ -14,5 +14,8 @@
     "INVALID_PLAYER_COUNT_FOR_GAME": "El número de jugadores debe estar entre {min} y {max} para el juego {game}",
     "MATCH_NOT_IN_PROGRESS": "La partida debe estar en curso para registrar el resultado",
     "INVALID_RESULT_SCORES": "Proporcione la puntuación exacta para todos los equipos de la partida sin duplicados",
-    "DRAW_NOT_ALLOWED": "No se permiten empates para el juego {game}"
+    "DRAW_NOT_ALLOWED": "No se permiten empates para el juego {game}",
+    "INVALID_INVITE_CODE": "Código de invitación de partida inválido",
+    "ALREADY_IN_MATCH": "Ya estás participando en esta partida",
+    "MATCH_FULL": "Esta partida ha alcanzado el límite máximo de jugadores"
 }

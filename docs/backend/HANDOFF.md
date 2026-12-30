@@ -30,6 +30,9 @@ Este documento resume o estado completo do backend NestJS 12 após a execução 
 | `src/statistics/` | Estatísticas pessoais (`/statistics/me`) e avançadas (`/statistics/me/advanced`, exige `advancedStats`) |
 | `src/ads/` | **Novo:** `GET /ads/config` (AdSense + `adFree`), `GET /ads/serve` (por slot/categoria), tracking atômico de impressão/clique e CRUD + métricas CTR (Admin) |
 | `src/billing/` | **Novo:** Assinaturas Mercado Pago (sandbox e produção via REST), `POST /billing/checkout`, `GET /billing/subscription`, `POST /billing/subscription/cancel`, `POST /billing/sandbox/confirm/:subscriptionId`, webhook idempotente com HMAC-SHA256 (`POST /billing/webhooks/mercadopago`) e listagem Admin |
+| `src/tickets/` | **Novo:** Lotes e venda de ingressos com reserva atômica de estoque, código único para QR Code (`TKT-...`), checkout Mercado Pago (sandbox/produção), check-in atômico (`409` em duplicidade) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`) |
+| `src/comments/` | **Novo:** Comentários e respostas (1 nível) em `tournament`, `game` e `match` com moderação e soft delete |
+| `src/notifications/` | **Novo:** Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados e comentários/respostas |
 | `src/config/` | `env.validation.ts`, `cors.config.ts` (porta `3001` do Nuxt garantida em dev), `swagger.config.ts`, `typeorm.config.ts` |
 | `src/common/` | `cache.constants.ts`, `pagination-query.dto.ts`, `sort-order.enum.ts`, `RequestIdMiddleware`, `AllExceptionsFilter` |
 | `src/openapi/` | Exportador offline (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |

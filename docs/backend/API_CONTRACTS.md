@@ -87,8 +87,32 @@ npm run contracts:generate
 - `POST /billing/webhooks/mercadopago` *(Público, 60 req/min, idempotente + HMAC-SHA256 em produção)*
 - `GET /billing/admin/subscriptions` *(Admin — paginado)*
 
+### Tickets (`/tickets` & `/tournaments/:tournamentId/ticket-batches`)
+- `GET /tournaments/:tournamentId/ticket-batches` *(Público — lotes ativos com `quantityAvailable`)*
+- `POST /tournaments/:tournamentId/ticket-batches`, `PATCH /tickets/batches/:batchId` *(JWT — dono ou Admin)*
+- `POST /tickets/checkout` (`{ batchId, quantity }`) *(JWT, 20 req/min — reserva atômica de estoque; gratuitos saem `valid`, pagos `pending` via Mercado Pago/sandbox)*
+- `POST /tickets/sandbox/confirm/:orderReference` *(JWT — somente fora de produção)*
+- `GET /tickets/me` *(JWT — carteira com `code` único para QR Code)*
+- `POST /tickets/check-in` (`{ code }`) *(JWT — dono ou Admin, atômico, `409` em duplicidade)*
+- `GET /tournaments/:tournamentId/tickets/summary` *(JWT — dono ou Admin: vendidos, check-ins, bruto, taxa da plataforma e líquido)*
+
+### Comments (`/comments`)
+- `GET /comments?targetType=tournament|game|match&targetId=<uuid>&page&limit` *(Público)*
+- `POST /comments` (`{ targetType, targetId, content, parentId? }`) *(JWT, 20 req/min — máximo 1 nível de resposta)*
+- `PATCH /comments/:id` *(JWT — autor)*
+- `DELETE /comments/:id` *(JWT — autor, dono do recurso ou Admin; soft delete)*
+
+### Notifications (`/notifications`)
+- `GET /notifications?page&limit` *(JWT — retorna `{ data, meta, unreadCount }`)*
+- `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` *(JWT)*
+
+### Convites e Inscrições Pagas
+- `POST /tournaments/join/:inviteCode` *(JWT — body opcional `{ name? }`)*
+- `POST /tournaments/:id/participants/:participantId/confirm-payment` *(JWT — dono ou Admin)*
+- `POST /matches/join/:inviteCode` *(JWT)*
+
 > **Observações:**
 > - `POST /tournaments/:id/matches/:matchId/result` exige `status === 'in_progress'` e retorna o objeto **`Tournament` completo** atualizado.
-> - `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors?: [{ name, logoUrl?, websiteUrl? }]` (exige feature `customSponsors` nos planos `pro`/`enterprise`).
+> - `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors` (planos `pro`/`enterprise`) e `entryFeeCents` (`platformFeePercent`: `10%` Free/Basic, `5%` Pro, `0%` Enterprise).
 > - `GET /plans/my-plan` inclui `showAds: boolean` derivado de `!features.adFree`.
 > - `POST /auth/forgot-password` ainda não está implementado (requer infraestrutura de e-mail transacional).

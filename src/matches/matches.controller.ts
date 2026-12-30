@@ -52,6 +52,22 @@ export class MatchesController {
     return this.matchesService.create(createMatchDto, user, lang);
   }
 
+  @Post('join/:inviteCode')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Entrar em uma partida usando código de convite',
+  })
+  @ApiResponse({ status: 200, description: 'Jogador adicionado à partida' })
+  @ApiResponse({ status: 404, description: 'Código de convite inválido' })
+  @ApiResponse({ status: 409, description: 'Jogador já está na partida' })
+  joinByInviteCode(
+    @Param('inviteCode') inviteCode: string,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.matchesService.joinByInviteCode(inviteCode, user, lang);
+  }
+
   @Get()
   @ApiOperation({
     summary: 'Listar partidas com filtros, ordenação e paginação',

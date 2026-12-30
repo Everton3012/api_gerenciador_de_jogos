@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -24,12 +25,13 @@ import {
 } from './dto/filter-tournaments-query.dto';
 import { SortOrder } from '../common/dto/sort-order.enum';
 import {
+  ParticipantPaymentStatus,
   TournamentFormat,
   TournamentMatchStatus,
   TournamentStatus,
 } from './enums';
 import { User } from '../users/entities/user.entity';
-import { UserRole } from '../users/enums';
+import { UserPlan, UserRole } from '../users/enums';
 import { GamesService } from '../games/games.service';
 import { PlansService } from '../plans/plans.service';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
@@ -117,6 +119,10 @@ export class TournamentsService {
       );
     }
 
+    const entryFeeCents = dto.entryFeeCents ?? 0;
+    const ownerPlan = await this.plansService.getUserPlan(currentUser.id, lang);
+    const platformFeePercent = this.resolvePlatformFeePercent(ownerPlan.id);
+
     const tournament = this.tournamentsRepository.create({
       name: dto.name.trim(),
       description: dto.description?.trim() ?? null,
@@ -130,6 +136,9 @@ export class TournamentsService {
       startDate: dto.startDate ? new Date(dto.startDate) : null,
       endDate: dto.endDate ? new Date(dto.endDate) : null,
       sponsors: dto.sponsors ?? null,
+      entryFeeCents,
+      platformFeePercent,
+      inviteCode: `TRN-${randomBytes(3).toString('hex').toUpperCase()}`,
       createdById: currentUser.id,
     });
 
@@ -274,6 +283,10 @@ export class TournamentsService {
       endDate:
         dto.endDate !== undefined ? new Date(dto.endDate) : tournament.endDate,
       sponsors: dto.sponsors !== undefined ? dto.sponsors : tournament.sponsors,
+      entryFeeCents:
+        dto.entryFeeCents !== undefined
+          ? dto.entryFeeCents
+          : tournament.entryFeeCents,
     });
 
     await this.tournamentsRepository.save(updated);
@@ -356,16 +369,101 @@ export class TournamentsService {
       );
     }
 
+    const isPaidEntry = (tournament.entryFeeCents ?? 0) > 0;
+    const paymentStatus = isPaidEntry
+      ? isOwnerOrAdmin
+        ? ParticipantPaymentStatus.CONFIRMED
+        : ParticipantPaymentStatus.PENDING_PAYMENT
+      : ParticipantPaymentStatus.FREE;
+
     const participant = this.participantsRepository.create({
       tournamentId,
       name: normalizedName,
       userId: participantUserId,
       seed: isOwnerOrAdmin ? (dto.seed ?? null) : null,
+      paymentStatus,
+      entryPaymentReference:
+        paymentStatus === ParticipantPaymentStatus.PENDING_PAYMENT
+          ? `entry_${randomUUID().slice(0, 12)}`
+          : null,
     });
 
     const saved = await this.participantsRepository.save(participant);
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
 
+    return saved;
+  }
+
+  async joinByInviteCode(
+    inviteCode: string,
+    name: string | undefined,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentParticipant> {
+    const normalized = inviteCode.trim().toUpperCase();
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { inviteCode: normalized },
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.INVALID_INVITE_CODE', { lang }),
+      );
+    }
+
+    return this.addParticipant(
+      tournament.id,
+      { name: name?.trim() || currentUser.name },
+      currentUser,
+      lang,
+    );
+  }
+
+  async confirmParticipantPayment(
+    tournamentId: string,
+    participantId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentParticipant> {
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id: tournamentId },
+      relations: ['participants'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id: tournamentId },
+        }),
+      );
+    }
+
+    this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+    const participant = (tournament.participants ?? []).find(
+      (p) => p.id === participantId,
+    );
+    if (!participant) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.PARTICIPANT_NOT_FOUND', {
+          lang,
+          args: { id: participantId },
+        }),
+      );
+    }
+
+    if (
+      participant.paymentStatus !== ParticipantPaymentStatus.PENDING_PAYMENT
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.PAYMENT_NOT_PENDING', { lang }),
+      );
+    }
+
+    participant.paymentStatus = ParticipantPaymentStatus.CONFIRMED;
+    const saved = await this.participantsRepository.save(participant);
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
     return saved;
   }
 
@@ -444,7 +542,11 @@ export class TournamentsService {
         );
       }
 
-      const participants = [...(tournament.participants ?? [])];
+      const participants = (tournament.participants ?? []).filter(
+        (p) =>
+          p.paymentStatus !== ParticipantPaymentStatus.PENDING_PAYMENT &&
+          p.paymentStatus !== ParticipantPaymentStatus.REFUNDED,
+      );
       if (participants.length < 2) {
         throw new BadRequestException(
           this.i18n.translate('tournaments.NOT_ENOUGH_PARTICIPANTS', { lang }),
@@ -691,6 +793,17 @@ export class TournamentsService {
           b.scoreFor - a.scoreFor ||
           a.name.localeCompare(b.name),
       );
+  }
+
+  private resolvePlatformFeePercent(planId: string): number {
+    switch (planId) {
+      case String(UserPlan.ENTERPRISE):
+        return 0;
+      case String(UserPlan.PRO):
+        return 5;
+      default:
+        return 10;
+    }
   }
 
   private assertOwnerOrAdmin(

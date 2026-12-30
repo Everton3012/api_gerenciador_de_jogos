@@ -1,0 +1,6 @@
+{
+  "COMMENT_NOT_FOUND": "Comment {id} not found",
+  "TARGET_NOT_FOUND": "Comment target resource not found",
+  "INVALID_PARENT_COMMENT": "Invalid parent comment for this resource",
+  "MAX_REPLY_DEPTH": "Replies are limited to 1 level"
+}

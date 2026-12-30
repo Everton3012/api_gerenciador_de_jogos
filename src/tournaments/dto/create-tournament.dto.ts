@@ -97,4 +97,15 @@ export class CreateTournamentDto {
   @ValidateNested({ each: true })
   @Type(() => TournamentSponsorDto)
   sponsors?: TournamentSponsorDto[];
+
+  @ApiPropertyOptional({
+    example: 2000,
+    default: 0,
+    description: 'Taxa de inscrição em centavos (0 = gratuito)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000000)
+  entryFeeCents?: number = 0;
 }

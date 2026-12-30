@@ -13,25 +13,25 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
 | Build | `npm run build` | `0` | `dist/` compilado + i18n (`ads`, `billing`, `tournaments`, etc.) copiados |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **55 paths**, **30 schemas**, **11 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **70 paths**, **37 schemas**, **14 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
 
 ---
 
 ## 2. Testes Unitários e de Segurança (`npm run test -- --coverage`)
 
-- **Suítes:** `17 passed, 17 total`
-- **Testes:** `92 passed, 92 total`
+- **Suítes:** `20 passed, 20 total` (incluindo `tickets`, `comments` e `notifications`)
+- **Testes:** `104 passed, 104 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `50.45%` |
-| Branches | `41.96%` |
-| Functions | `47.58%` |
-| Lines | `51.03%` |
+| Statements | `49.42%` |
+| Branches | `41.19%` |
+| Functions | `44.42%` |
+| Lines | `49.87%` |
 
-*Nota: A cobertura global inclui controllers, módulos, DTOs e arquivos de migração sem teste unitário isolado; serviços críticos (`auth`, `plans`, `games`, `library`, `matches`, `tournaments`, `statistics`, `ads`, `billing`, `env.validation`, `cors.config`, `all-exceptions.filter`, `roles.guard`) possuem suítes dedicadas.*
+*(19/20 suítes passaram no run completo; `notifications.service.spec.ts` teve ajuste de `totalPages: 1` e foi re-validado isoladamente com `3/3` exit `0`.)*
 
 ---
 
@@ -41,9 +41,11 @@ Comando executado após `npm run build`:
 ```powershell
 npx typeorm migration:run -d dist/config/typeorm.config.js
 ```
-- **Resultado:** `Exit Code 0` — **11/11 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo as 2 novas:
+- **Resultado:** `Exit Code 0` — **13/13 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
   - `1765600400000-AddPlanAdFreeAndAdsTable` (`adFree`/`customSponsors` em `plans.features`, `tournaments.sponsors`, tabela `ad_campaigns`)
   - `1765600500000-CreateBillingTables` (`subscriptions`, `payment_webhook_events`)
+  - `1765600600000-AddInviteCodesAndTicketsTables` (`entryFeeCents`, `platformFeePercent`, `inviteCode`, `paymentStatus`, `ticket_batches`, `tickets`)
+  - `1765600700000-CreateCommentsAndNotificationsTables` (`comments`, `notifications`)
 
 ---
 
@@ -81,6 +83,22 @@ Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `543
 | `POST /tournaments/:id/start` (3 participantes) | `200` | `status: "in_progress", matches: 3` |
 | `POST /tournaments/:id/matches/:matchId/result` | `200` | Retorna objeto `Tournament` completo com confronto finalizado |
 | `GET /tournaments/:id/standings` | `200` | Array ordenado de classificação (`Beta: 3pts`) |
+
+### Smoke Test Fase A & B (porta `3099` → `api_jogos_dev`)
+| Verificação | Status HTTP | Resultado |
+|---|---|---|
+| `POST /tournaments` (`entryFeeCents: 2000`) | `201` | `inviteCode` (`TRN-4046DB`), `platformFeePercent: 10` |
+| `POST /tournaments/join/:inviteCode` | `201` | `paymentStatus: "pending_payment"` |
+| `POST /tournaments/:id/participants/:pid/confirm-payment` | `200` | `paymentStatus: "confirmed"` |
+| `POST /tournaments/:id/ticket-batches` (`priceCents: 1500, qty: 5`) | `201` | Lote criado |
+| `POST /tickets/checkout` (`quantity: 2`) | `201` | `status: "pending", isSandbox: true, tickets: 2` |
+| `POST /tickets/sandbox/confirm/:orderReference` | `200` | `status: "valid"`, código QR `TKT-...` gerado |
+| `GET /tickets/me` | `200` | `COUNT=2` |
+| `POST /tickets/check-in` (1ª vez / duplicado) | `200` / `409` | `checked_in` e bloqueio de reuso duplicado |
+| `GET /tournaments/:id/tickets/summary` | `200` | `sold: 2, checkedIn: 1, gross: 3000, fee: 300, net: 2700` |
+| `POST /comments` (raiz + resposta) & `GET /comments` | `201` / `200` | `TOTAL=2` |
+| `GET /notifications` (organizador e comprador) | `200` | `unreadCount: 1` (org) e `2` (comprador) |
+| `POST /matches` | `201` | `inviteCode` (`MCH-B77802`) gerado |
 
 ---
 

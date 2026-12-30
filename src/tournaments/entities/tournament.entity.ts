@@ -74,6 +74,15 @@ export class Tournament {
     websiteUrl?: string;
   }> | null;
 
+  @Column({ type: 'int', default: 0 })
+  entryFeeCents: number;
+
+  @Column({ type: 'int', default: 10 })
+  platformFeePercent: number;
+
+  @Column({ type: 'varchar', length: 20, unique: true, nullable: true })
+  inviteCode: string | null;
+
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'createdById' })
   createdBy: User;

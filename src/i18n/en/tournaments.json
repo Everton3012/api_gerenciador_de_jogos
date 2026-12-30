@@ -7,6 +7,8 @@
   "NOT_ENOUGH_PARTICIPANTS": "At least 2 participants are required to start the tournament",
   "CANNOT_START_TOURNAMENT": "Tournament cannot be started in its current status",
   "TOURNAMENT_NOT_IN_PROGRESS": "Tournament must be in progress to record match results",
+  "INVALID_INVITE_CODE": "Invalid invite code or tournament not found",
+  "PAYMENT_NOT_PENDING": "This participant does not have a pending payment",
   "CANNOT_MODIFY_PARTICIPANTS": "Participants cannot be modified after the tournament has started",
   "MATCH_NOT_FOUND": "Tournament match {id} not found",
   "MATCH_ALREADY_FINISHED": "This tournament match is already finished",
