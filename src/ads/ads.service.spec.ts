@@ -18,6 +18,8 @@ function makeUser(plan: UserPlan = UserPlan.FREE): User {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: true,
     isActive: true,
     role: UserRole.USER,

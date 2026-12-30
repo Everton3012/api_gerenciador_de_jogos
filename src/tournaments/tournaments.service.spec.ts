@@ -26,6 +26,8 @@ function makeUser(id: string, role: UserRole = UserRole.USER): User {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: true,
     isActive: true,
     role,
@@ -380,5 +382,46 @@ describe('TournamentsService', () => {
       losses: 1,
       scoreDiff: -3,
     });
+  });
+
+  it('breaks points tie using head-to-head result before scoreDiff', async () => {
+    tournamentsRepo.findOne.mockResolvedValue({
+      id: 't5',
+      pointsForWin: 3,
+      pointsForDraw: 1,
+      pointsForLoss: 0,
+      participants: [
+        { id: 'p1', name: 'Alpha' },
+        { id: 'p2', name: 'Beta' },
+        { id: 'p3', name: 'Gamma' },
+      ],
+      matches: [
+        // Alpha vence Beta no confronto direto (1x0)
+        {
+          status: TournamentMatchStatus.FINISHED,
+          participantAId: 'p1',
+          participantBId: 'p2',
+          scoreA: 1,
+          scoreB: 0,
+          winnerId: 'p1',
+          isDraw: false,
+        },
+        // Beta goleia Gamma (5x0), ficando com saldo melhor que Alpha (+4 vs +1)
+        {
+          status: TournamentMatchStatus.FINISHED,
+          participantAId: 'p2',
+          participantBId: 'p3',
+          scoreA: 5,
+          scoreB: 0,
+          winnerId: 'p2',
+          isDraw: false,
+        },
+      ],
+    });
+
+    const standings = await service.getStandings('t5');
+    // Mesmo ambos com 3 pontos e Beta com saldo +4 vs +1, Alpha fica à frente pelo confronto direto
+    expect(standings[0].participantId).toBe('p1');
+    expect(standings[1].participantId).toBe('p2');
   });
 });

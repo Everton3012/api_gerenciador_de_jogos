@@ -9,6 +9,8 @@
   "TOURNAMENT_NOT_IN_PROGRESS": "Tournament must be in progress to record match results",
   "INVALID_INVITE_CODE": "Invalid invite code or tournament not found",
   "PAYMENT_NOT_PENDING": "This participant does not have a pending payment",
+  "MATCH_NOT_FINISHED": "Only finished matches can have their score corrected",
+  "CANNOT_CORRECT_AFTER_NEXT_ROUND": "Cannot correct score after the next round has been generated",
   "CANNOT_MODIFY_PARTICIPANTS": "Participants cannot be modified after the tournament has started",
   "MATCH_NOT_FOUND": "Tournament match {id} not found",
   "MATCH_ALREADY_FINISHED": "This tournament match is already finished",

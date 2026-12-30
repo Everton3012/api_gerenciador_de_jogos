@@ -4,10 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { I18nService } from 'nestjs-i18n';
 import { UserGame } from './entities/user-game.entity';
+import { PlaySession } from './entities/play-session.entity';
 import { AddToLibraryDto } from './dto/add-to-library.dto';
+import { CreatePlaySessionDto } from './dto/create-play-session.dto';
 import { UpdateLibraryItemDto } from './dto/update-library-item.dto';
 import {
   FilterLibraryQueryDto,
@@ -20,6 +22,7 @@ import { SortOrder } from '../common/dto/sort-order.enum';
 import {
   buildPaginatedResult,
   type PaginatedResult,
+  type PaginationQueryDto,
 } from '../common/dto/pagination-query.dto';
 
 @Injectable()
@@ -27,6 +30,9 @@ export class LibraryService {
   constructor(
     @InjectRepository(UserGame)
     private readonly userGamesRepository: Repository<UserGame>,
+    @InjectRepository(PlaySession)
+    private readonly playSessionsRepository: Repository<PlaySession>,
+    private readonly dataSource: DataSource,
     private readonly gamesService: GamesService,
     private readonly i18n: I18nService,
   ) {}
@@ -198,5 +204,115 @@ export class LibraryService {
   async remove(id: string, currentUser: User, lang?: string): Promise<void> {
     const entry = await this.findOne(id, currentUser, lang);
     await this.userGamesRepository.remove(entry);
+  }
+
+  async addSession(
+    userGameId: string,
+    dto: CreatePlaySessionDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<PlaySession> {
+    return this.dataSource.transaction(async (manager) => {
+      const entry = await manager.findOne(UserGame, {
+        where: { id: userGameId, userId: currentUser.id },
+      });
+
+      if (!entry) {
+        throw new NotFoundException(
+          this.i18n.translate('library.ITEM_NOT_FOUND', {
+            lang,
+            args: { id: userGameId },
+          }),
+        );
+      }
+
+      const session = manager.create(PlaySession, {
+        userGameId: entry.id,
+        userId: currentUser.id,
+        durationMinutes: dto.durationMinutes,
+        playedAt: dto.playedAt ? new Date(dto.playedAt) : new Date(),
+        notes: dto.notes?.trim() ?? null,
+      });
+
+      const saved = await manager.save(PlaySession, session);
+
+      const nextPlaytime = entry.playtimeMinutes + dto.durationMinutes;
+      await manager.update(
+        UserGame,
+        { id: entry.id },
+        { playtimeMinutes: nextPlaytime },
+      );
+
+      return saved;
+    });
+  }
+
+  async listSessions(
+    userGameId: string,
+    pagination: PaginationQueryDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<PaginatedResult<PlaySession>> {
+    await this.findOne(userGameId, currentUser, lang);
+
+    const page = pagination.page ?? 1;
+    const limit = pagination.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const [items, total] = await this.playSessionsRepository.findAndCount({
+      where: { userGameId, userId: currentUser.id },
+      order: { playedAt: 'DESC', createdAt: 'DESC' },
+      skip,
+      take: limit,
+    });
+
+    return buildPaginatedResult(items, total, page, limit);
+  }
+
+  async removeSession(
+    userGameId: string,
+    sessionId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const entry = await manager.findOne(UserGame, {
+        where: { id: userGameId, userId: currentUser.id },
+      });
+
+      if (!entry) {
+        throw new NotFoundException(
+          this.i18n.translate('library.ITEM_NOT_FOUND', {
+            lang,
+            args: { id: userGameId },
+          }),
+        );
+      }
+
+      const session = await manager.findOne(PlaySession, {
+        where: { id: sessionId, userGameId: entry.id, userId: currentUser.id },
+      });
+
+      if (!session) {
+        throw new NotFoundException(
+          this.i18n.translate('library.SESSION_NOT_FOUND', {
+            lang,
+            args: { id: sessionId },
+          }),
+        );
+      }
+
+      await manager.remove(PlaySession, session);
+
+      const nextPlaytime = Math.max(
+        0,
+        entry.playtimeMinutes - session.durationMinutes,
+      );
+      await manager.update(
+        UserGame,
+        { id: entry.id },
+        { playtimeMinutes: nextPlaytime },
+      );
+    });
   }
 }

@@ -10,6 +10,8 @@ export const CACHE_TTL_MS = {
   MATCH_DETAIL: 3 * 60 * 1000,
   TOURNAMENT_DETAIL: 3 * 60 * 1000,
   OAUTH_EXCHANGE_CODE: 60 * 1000,
+  PASSWORD_RESET_TOKEN: 15 * 60 * 1000,
+  RANKINGS: 2 * 60 * 1000,
 } as const;
 
 export const CACHE_KEYS = {
@@ -26,4 +28,6 @@ export const CACHE_KEYS = {
   TOURNAMENT_BY_ID: (id: string) => `tournaments:${id}`,
   OAUTH_EXCHANGE_CODE: (code: string) => `oauth-code:${code}`,
   REVOKED_REFRESH_JTI: (jti: string) => `revoked-refresh:${jti}`,
+  PASSWORD_RESET_TOKEN: (tokenHash: string) => `password-reset:${tokenHash}`,
+  RANKINGS: (key: string) => `rankings:${key}`,
 } as const;

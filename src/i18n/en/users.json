@@ -11,5 +11,7 @@
   "USER_DELETED": "User deleted successfully",
   "PASSWORD_CHANGED": "Password changed successfully",
   "PLAN_UPGRADED": "Plan successfully upgraded to {plan}",
-  "PLAN_DOWNGRADED": "Plan successfully changed to {plan}"
+  "PLAN_DOWNGRADED": "Plan successfully changed to {plan}",
+  "USERNAME_IN_USE": "This username is already in use",
+  "PUBLIC_PROFILE_NOT_FOUND": "Public profile not found or private"
 }

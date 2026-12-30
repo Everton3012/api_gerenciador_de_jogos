@@ -1,0 +1,6 @@
+{
+  "COLLECTION_NOT_FOUND": "Collection {id} not found",
+  "SLUG_ALREADY_EXISTS": "You already have a collection with this slug",
+  "GAME_ALREADY_IN_COLLECTION": "This game is already in this collection",
+  "ITEM_NOT_FOUND": "Game not found in this collection"
+}

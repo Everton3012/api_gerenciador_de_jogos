@@ -39,6 +39,8 @@ export function buildSwaggerConfig() {
       'Comentários e respostas em jogos, partidas e campeonatos com moderação',
     )
     .addTag('notifications', 'Notificações in-app e contagem de não lidas')
+    .addTag('collections', 'Coleções/listas personalizadas e públicas de jogos')
+    .addTag('rankings', 'Rankings públicos de jogadores por jogo e categoria')
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

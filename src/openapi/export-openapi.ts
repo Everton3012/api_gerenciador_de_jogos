@@ -33,6 +33,10 @@ import { CommentsController } from '../comments/comments.controller';
 import { CommentsService } from '../comments/comments.service';
 import { NotificationsController } from '../notifications/notifications.controller';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CollectionsController } from '../collections/collections.controller';
+import { CollectionsService } from '../collections/collections.service';
+import { RankingsController } from '../rankings/rankings.controller';
+import { RankingsService } from '../rankings/rankings.service';
 import { buildSwaggerConfig } from '../config/swagger.config';
 
 const noop = () => ({});
@@ -53,6 +57,8 @@ const noop = () => ({});
     TicketsController,
     CommentsController,
     NotificationsController,
+    CollectionsController,
+    RankingsController,
   ],
   providers: [
     { provide: AppService, useValue: noop },
@@ -69,6 +75,8 @@ const noop = () => ({});
     { provide: TicketsService, useValue: noop },
     { provide: CommentsService, useValue: noop },
     { provide: NotificationsService, useValue: noop },
+    { provide: CollectionsService, useValue: noop },
+    { provide: RankingsService, useValue: noop },
     { provide: ConfigService, useValue: { get: () => undefined } },
     { provide: I18nService, useValue: { translate: (k: string) => k } },
   ],

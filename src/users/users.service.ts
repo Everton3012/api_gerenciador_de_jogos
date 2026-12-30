@@ -240,6 +240,22 @@ export class UsersService {
       payload.email = this.normalizeEmail(updateUserDto.email);
     }
 
+    if ('username' in updateUserDto && updateUserDto.username) {
+      const normalizedUsername = updateUserDto.username.trim().toLowerCase();
+      if (normalizedUsername !== user.username) {
+        const taken = await this.usersRepository.findOne({
+          where: { username: normalizedUsername },
+          select: ['id'],
+        });
+        if (taken && taken.id !== id) {
+          throw new ConflictException(
+            this.i18n.translate('users.USERNAME_IN_USE', { lang }),
+          );
+        }
+      }
+      payload.username = normalizedUsername;
+    }
+
     const updatedEntity = this.usersRepository.create({
       ...user,
       ...payload,
@@ -249,6 +265,82 @@ export class UsersService {
     await this.invalidateUserCaches(id, 'plan' in payload);
 
     return saved;
+  }
+
+  async findPublicProfile(
+    username: string,
+    lang?: string,
+  ): Promise<{
+    id: string;
+    name: string;
+    username: string;
+    avatarUrl: string | null;
+    createdAt: Date;
+    stats: {
+      tournamentsCreated: number;
+      matchesCreated: number;
+    };
+    favoriteGames: Array<{ id: string; name: string; category: string }>;
+  }> {
+    const normalized = username.trim().toLowerCase();
+    const user = await this.usersRepository.findOne({
+      where: {
+        username: normalized,
+        isActive: true,
+        isProfilePublic: true,
+        deletedAt: IsNull(),
+      },
+      select: ['id', 'name', 'username', 'avatarUrl', 'createdAt'],
+    });
+
+    if (!user || !user.username) {
+      throw new NotFoundException(
+        this.i18n.translate('users.PUBLIC_PROFILE_NOT_FOUND', { lang }),
+      );
+    }
+
+    const manager = this.usersRepository.manager;
+    const [tournamentsRow, matchesRow, favRows] = await Promise.all([
+      manager.query<Array<{ count: string }>>(
+        'SELECT COUNT(*)::text AS count FROM tournaments WHERE "createdById" = $1',
+        [user.id],
+      ),
+      manager.query<Array<{ count: string }>>(
+        'SELECT COUNT(*)::text AS count FROM matches WHERE "createdById" = $1',
+        [user.id],
+      ),
+      manager.query<Array<{ id: string; name: string; category: string }>>(
+        `SELECT g.id, g.name, g.category
+         FROM user_games ug
+         INNER JOIN games g ON g.id = ug."gameId"
+         WHERE ug."userId" = $1 AND ug."isFavorite" = true
+         ORDER BY ug."updatedAt" DESC
+         LIMIT 6`,
+        [user.id],
+      ),
+    ]);
+
+    return {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+      createdAt: user.createdAt,
+      stats: {
+        tournamentsCreated: Number(tournamentsRow[0]?.count ?? 0),
+        matchesCreated: Number(matchesRow[0]?.count ?? 0),
+      },
+      favoriteGames: favRows,
+    };
+  }
+
+  async setPassword(userId: string, newPassword: string): Promise<void> {
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await this.usersRepository.update(
+      { id: userId },
+      { password: hashedPassword },
+    );
+    await this.invalidateUserCaches(userId);
   }
 
   async remove(id: string, lang?: string): Promise<void> {

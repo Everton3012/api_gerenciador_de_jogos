@@ -9,6 +9,8 @@
   "TOURNAMENT_NOT_IN_PROGRESS": "O campeonato precisa estar em andamento para registrar placares",
   "INVALID_INVITE_CODE": "Código de convite inválido ou campeonato não encontrado",
   "PAYMENT_NOT_PENDING": "Este participante não possui pagamento pendente",
+  "MATCH_NOT_FINISHED": "Apenas confrontos finalizados podem ter o placar corrigido",
+  "CANNOT_CORRECT_AFTER_NEXT_ROUND": "Não é possível corrigir o placar após a próxima rodada ter sido gerada",
   "CANNOT_MODIFY_PARTICIPANTS": "Não é possível alterar participantes após o início do campeonato",
   "MATCH_NOT_FOUND": "Confronto {id} não encontrado neste campeonato",
   "MATCH_ALREADY_FINISHED": "Este confronto já foi finalizado",

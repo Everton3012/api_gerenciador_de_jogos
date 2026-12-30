@@ -303,6 +303,59 @@
         ]
       }
     },
+    "/auth/forgot-password": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Instruções enviadas (se existir)"
+          }
+        },
+        "summary": "Solicitar token one-time de redefinição de senha (retorna sandboxResetToken fora de produção)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Senha redefinida com sucesso"
+          },
+          "400": {
+            "description": "Token inválido ou expirado"
+          }
+        },
+        "summary": "Redefinir senha usando token one-time de recuperação",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/users": {
       "post": {
         "operationId": "UsersController_create",
@@ -472,6 +525,48 @@
           }
         ],
         "summary": "Listar todos os usuários paginados (Admin)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/public/{username}": {
+      "get": {
+        "operationId": "UsersController_getPublicProfile",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Idioma da resposta (pt-br, en, es)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "pt-br"
+            }
+          },
+          {
+            "name": "username",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfil público encontrado"
+          },
+          "404": {
+            "description": "Perfil não encontrado ou privado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Perfil gamer público por username (sem dados privados)",
         "tags": [
           "users"
         ]
@@ -1404,6 +1499,132 @@
         ]
       }
     },
+    "/library/{id}/sessions": {
+      "post": {
+        "operationId": "LibraryController_addSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlaySessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sessão registrada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar sessão de jogo (soma automaticamente em playtimeMinutes)",
+        "tags": [
+          "library"
+        ]
+      },
+      "get": {
+        "operationId": "LibraryController_listSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de sessões"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar histórico de sessões de um jogo da biblioteca",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/library/{id}/sessions/{sessionId}": {
+      "delete": {
+        "operationId": "LibraryController_removeSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sessão removida"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover sessão de jogo (reverte duração em playtimeMinutes)",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/matches": {
       "post": {
         "operationId": "MatchesController_create",
@@ -2321,6 +2542,51 @@
           }
         ],
         "summary": "Registrar placar de confronto do campeonato (dono ou Admin)",
+        "tags": [
+          "tournaments"
+        ]
+      },
+      "patch": {
+        "operationId": "TournamentsController_correctMatchResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "matchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTournamentMatchResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Placar corrigido e torneio atualizado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Corrigir placar de confronto já finalizado (dono ou Admin; em mata-mata, antes da próxima rodada)",
         "tags": [
           "tournaments"
         ]
@@ -3417,6 +3683,332 @@
           "notifications"
         ]
       }
+    },
+    "/collections/public": {
+      "get": {
+        "operationId": "CollectionsController_findPublic",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista paginada de coleções"
+          }
+        },
+        "summary": "Listar coleções públicas da comunidade",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/collections": {
+      "get": {
+        "operationId": "CollectionsController_findMine",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar minhas coleções de jogos",
+        "tags": [
+          "collections"
+        ]
+      },
+      "post": {
+        "operationId": "CollectionsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar nova coleção personalizada de jogos",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/collections/{id}": {
+      "get": {
+        "operationId": "CollectionsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Detalhar coleção (pública para todos; privada apenas para dono)",
+        "tags": [
+          "collections"
+        ]
+      },
+      "patch": {
+        "operationId": "CollectionsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCollectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar coleção própria",
+        "tags": [
+          "collections"
+        ]
+      },
+      "delete": {
+        "operationId": "CollectionsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover coleção própria",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/collections/{id}/items": {
+      "post": {
+        "operationId": "CollectionsController_addItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCollectionItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adicionar jogo à coleção",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/collections/{id}/items/{gameId}": {
+      "delete": {
+        "operationId": "CollectionsController_removeItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gameId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover jogo da coleção",
+        "tags": [
+          "collections"
+        ]
+      }
+    },
+    "/rankings": {
+      "get": {
+        "operationId": "RankingsController_getRankings",
+        "parameters": [
+          {
+            "name": "gameId",
+            "required": false,
+            "in": "query",
+            "description": "Filtrar ranking por UUID do jogo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sport",
+                "esport",
+                "board",
+                "card",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Leaderboard ordenado"
+          }
+        },
+        "summary": "Ranking público de jogadores (por jogo ou categoria)",
+        "tags": [
+          "rankings"
+        ]
+      }
     }
   },
   "info": {
@@ -3481,6 +4073,14 @@
     {
       "name": "notifications",
       "description": "Notificações in-app e contagem de não lidas"
+    },
+    {
+      "name": "collections",
+      "description": "Coleções/listas personalizadas e públicas de jogos"
+    },
+    {
+      "name": "rankings",
+      "description": "Rankings públicos de jogadores por jogo e categoria"
     }
   ],
   "servers": [
@@ -3585,6 +4185,36 @@
           "refresh_token"
         ]
       },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "joao@example.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "a1b2c3d4e5f6...",
+            "description": "Token one-time de redefinição enviado ao usuário"
+          },
+          "newPassword": {
+            "type": "string",
+            "example": "NovaSenhaForte123!"
+          }
+        },
+        "required": [
+          "token",
+          "newPassword"
+        ]
+      },
       "CreateUserDto": {
         "type": "object",
         "properties": {
@@ -3660,6 +4290,15 @@
           "avatarUrl": {
             "type": "string",
             "example": "https://example.com/avatar.jpg"
+          },
+          "username": {
+            "type": "string",
+            "example": "joao_gamer",
+            "description": "Identificador público único (3-40 caracteres: a-z, 0-9, _ ou -)"
+          },
+          "isProfilePublic": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -4011,6 +4650,28 @@
             "example": "Excelente para jogar em equipe às quintas"
           }
         }
+      },
+      "CreatePlaySessionDto": {
+        "type": "object",
+        "properties": {
+          "durationMinutes": {
+            "type": "number",
+            "example": 90,
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "playedAt": {
+            "type": "string",
+            "example": "2026-12-29T22:00:00.000Z"
+          },
+          "notes": {
+            "type": "string",
+            "example": "Zerei o capítulo 3 com os amigos"
+          }
+        },
+        "required": [
+          "durationMinutes"
+        ]
       },
       "CreateMatchDto": {
         "type": "object",
@@ -4673,6 +5334,72 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "CreateCollectionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Co-op de Sexta"
+          },
+          "slug": {
+            "type": "string",
+            "example": "coop-de-sexta"
+          },
+          "description": {
+            "type": "string",
+            "example": "Melhores jogos para jogar com a galera na sexta à noite"
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateCollectionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Co-op de Sexta"
+          },
+          "slug": {
+            "type": "string",
+            "example": "coop-de-sexta"
+          },
+          "description": {
+            "type": "string",
+            "example": "Melhores jogos para jogar com a galera na sexta à noite"
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "AddCollectionItemDto": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "position": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0
+          },
+          "note": {
+            "type": "string",
+            "example": "Imperdível no modo campanha!"
+          }
+        },
+        "required": [
+          "gameId"
         ]
       }
     }

@@ -18,6 +18,7 @@ describe('AuthService', () => {
     findOne: jest.Mock;
     create: jest.Mock;
     updateOAuthInfo: jest.Mock;
+    setPassword: jest.Mock;
   };
   let jwtService: {
     signAsync: jest.Mock;
@@ -35,6 +36,8 @@ describe('AuthService', () => {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: true,
     isActive: true,
     role: UserRole.USER,
@@ -50,6 +53,7 @@ describe('AuthService', () => {
       findOne: jest.fn(),
       create: jest.fn(),
       updateOAuthInfo: jest.fn(),
+      setPassword: jest.fn().mockResolvedValue(undefined),
     };
     jwtService = {
       signAsync: jest

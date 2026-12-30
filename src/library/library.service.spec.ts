@@ -1,8 +1,9 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
-import type { Repository } from 'typeorm';
+import type { DataSource, Repository } from 'typeorm';
 import { LibraryService } from './library.service';
 import type { UserGame } from './entities/user-game.entity';
+import type { PlaySession } from './entities/play-session.entity';
 import type { GamesService } from '../games/games.service';
 import type { User } from '../users/entities/user.entity';
 import { LibraryStatus } from './enums/library-status.enum';
@@ -17,6 +18,8 @@ function makeUser(id: string): User {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: true,
     isActive: true,
     role: UserRole.USER,
@@ -35,6 +38,17 @@ describe('LibraryService', () => {
     remove: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
+  let sessionsRepo: {
+    findAndCount: jest.Mock;
+  };
+  let manager: {
+    findOne: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    update: jest.Mock;
+    remove: jest.Mock;
+  };
+  let dataSource: { transaction: jest.Mock };
   let gamesService: { findOne: jest.Mock };
   let i18n: { translate: jest.Mock };
 
@@ -50,6 +64,19 @@ describe('LibraryService', () => {
       remove: jest.fn().mockResolvedValue(undefined),
       createQueryBuilder: jest.fn(),
     };
+    sessionsRepo = {
+      findAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+    manager = {
+      findOne: jest.fn(),
+      create: jest.fn((_entity, data) => ({ ...data })),
+      save: jest.fn(async (_entity, data) => ({ id: 'sess-1', ...data })),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    dataSource = {
+      transaction: jest.fn(async (cb) => cb(manager)),
+    };
     gamesService = {
       findOne: jest.fn().mockResolvedValue(game),
     };
@@ -59,6 +86,8 @@ describe('LibraryService', () => {
 
     service = new LibraryService(
       repo as unknown as Repository<UserGame>,
+      sessionsRepo as unknown as Repository<PlaySession>,
+      dataSource as unknown as DataSource,
       gamesService as unknown as GamesService,
       i18n as unknown as I18nService,
     );
@@ -153,6 +182,27 @@ describe('LibraryService', () => {
         progressPercent: 100,
         completedAt: expect.any(Date),
       }),
+    );
+  });
+
+  it('adds a play session and increments playtimeMinutes atomically', async () => {
+    manager.findOne.mockResolvedValueOnce({
+      id: 'entry-1',
+      userId: userA.id,
+      playtimeMinutes: 60,
+    });
+
+    const session = await service.addSession(
+      'entry-1',
+      { durationMinutes: 45, notes: 'Boa sessão' },
+      userA,
+    );
+
+    expect(session.durationMinutes).toBe(45);
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'entry-1' },
+      { playtimeMinutes: 105 },
     );
   });
 });

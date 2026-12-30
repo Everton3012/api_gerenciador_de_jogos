@@ -1,4 +1,5 @@
-﻿import {
+import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -10,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { StringValue } from 'ms';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { I18nService } from 'nestjs-i18n';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
@@ -302,6 +303,65 @@ export class AuthService {
     } catch {
       // Logout é idempotente mesmo se o token já estiver expirado ou inválido
     }
+  }
+
+  async requestPasswordReset(
+    email: string,
+    lang?: string,
+  ): Promise<{ message: string; sandboxResetToken?: string }> {
+    const user = await this.usersService.findByEmail(email);
+    const message = this.i18n.translate('auth.PASSWORD_RESET_EMAIL_SENT', {
+      lang,
+    });
+
+    if (!user || !user.isActive) {
+      return { message };
+    }
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+
+    await this.cacheManager.set(
+      CACHE_KEYS.PASSWORD_RESET_TOKEN(tokenHash),
+      { userId: user.id },
+      CACHE_TTL_MS.PASSWORD_RESET_TOKEN,
+    );
+
+    const isProduction =
+      this.configService.get<string>('NODE_ENV')?.trim() === 'production';
+
+    if (isProduction) {
+      return { message };
+    }
+
+    return {
+      message,
+      sandboxResetToken: rawToken,
+    };
+  }
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    lang?: string,
+  ): Promise<{ message: string }> {
+    const tokenHash = createHash('sha256').update(token.trim()).digest('hex');
+    const key = CACHE_KEYS.PASSWORD_RESET_TOKEN(tokenHash);
+    const entry = await this.cacheManager.get<{ userId: string }>(key);
+
+    if (!entry?.userId) {
+      throw new BadRequestException(
+        this.i18n.translate('auth.PASSWORD_RESET_INVALID_TOKEN', { lang }),
+      );
+    }
+
+    // One-time use: remove antes de gravar a nova senha
+    await this.cacheManager.del(key);
+    await this.usersService.setPassword(entry.userId, newPassword);
+
+    return {
+      message: this.i18n.translate('auth.PASSWORD_RESET_SUCCESS', { lang }),
+    };
   }
 
   private async revokeRefreshJti(payload: JwtTokenPayload): Promise<void> {

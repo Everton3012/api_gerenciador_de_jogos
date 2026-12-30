@@ -39,6 +39,12 @@ export class User {
   @Column({ type: 'varchar', nullable: true, length: 500 })
   avatarUrl: string | null;
 
+  @Column({ type: 'varchar', nullable: true, unique: true, length: 40 })
+  username: string | null;
+
+  @Column({ type: 'boolean', default: true })
+  isProfilePublic: boolean;
+
   @Column({ type: 'boolean', default: false })
   emailVerified: boolean;
 

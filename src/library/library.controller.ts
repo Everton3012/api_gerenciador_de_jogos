@@ -21,8 +21,10 @@ import {
 import { I18nLang } from 'nestjs-i18n';
 import { LibraryService } from './library.service';
 import { AddToLibraryDto } from './dto/add-to-library.dto';
+import { CreatePlaySessionDto } from './dto/create-play-session.dto';
 import { UpdateLibraryItemDto } from './dto/update-library-item.dto';
 import { FilterLibraryQueryDto } from './dto/filter-library-query.dto';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -95,5 +97,49 @@ export class LibraryController {
     @I18nLang() lang: string,
   ) {
     return this.libraryService.remove(id, user, lang);
+  }
+
+  @Post(':id/sessions')
+  @ApiOperation({
+    summary:
+      'Registrar sessão de jogo (soma automaticamente em playtimeMinutes)',
+  })
+  @ApiResponse({ status: 201, description: 'Sessão registrada' })
+  addSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreatePlaySessionDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.libraryService.addSession(id, dto, user, lang);
+  }
+
+  @Get(':id/sessions')
+  @ApiOperation({
+    summary: 'Listar histórico de sessões de um jogo da biblioteca',
+  })
+  @ApiResponse({ status: 200, description: 'Lista paginada de sessões' })
+  listSessions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.libraryService.listSessions(id, query, user, lang);
+  }
+
+  @Delete(':id/sessions/:sessionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Remover sessão de jogo (reverte duração em playtimeMinutes)',
+  })
+  @ApiResponse({ status: 204, description: 'Sessão removida' })
+  removeSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.libraryService.removeSession(id, sessionId, user, lang);
   }
 }

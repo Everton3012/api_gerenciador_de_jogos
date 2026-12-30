@@ -11,5 +11,7 @@
   "USER_DELETED": "Usuario eliminado exitosamente",
   "PASSWORD_CHANGED": "Contraseña cambiada exitosamente",
   "PLAN_UPGRADED": "Plan actualizado exitosamente a {plan}",
-  "PLAN_DOWNGRADED": "Plan cambiado exitosamente a {plan}"
+  "PLAN_DOWNGRADED": "Plan cambiado exitosamente a {plan}",
+  "USERNAME_IN_USE": "Este nombre de usuario ya está en uso",
+  "PUBLIC_PROFILE_NOT_FOUND": "Perfil público no encontrado o privado"
 }

@@ -1,5 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'João Silva' })
@@ -19,4 +27,22 @@ export class UpdateProfileDto {
   @IsOptional()
   @MaxLength(500)
   avatarUrl?: string;
+
+  @ApiPropertyOptional({
+    example: 'joao_gamer',
+    description:
+      'Identificador público único (3-40 caracteres: a-z, 0-9, _ ou -)',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }): unknown =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsString()
+  @Matches(/^[a-z0-9_-]{3,40}$/)
+  username?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  isProfilePublic?: boolean;
 }

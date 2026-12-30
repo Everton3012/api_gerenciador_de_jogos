@@ -242,6 +242,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Solicitar token one-time de redefinição de senha (retorna sandboxResetToken fora de produção) */
+        post: operations["AuthController_forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redefinir senha usando token one-time de recuperação */
+        post: operations["AuthController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -254,6 +288,23 @@ export interface paths {
         put?: never;
         /** Criar um novo usuário (Admin) */
         post: operations["UsersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/public/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Perfil gamer público por username (sem dados privados) */
+        get: operations["UsersController_getPublicProfile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -488,6 +539,41 @@ export interface paths {
         head?: never;
         /** Atualizar status, progresso, nota ou tempo de jogo na biblioteca */
         patch: operations["LibraryController_update"];
+        trace?: never;
+    };
+    "/library/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar histórico de sessões de um jogo da biblioteca */
+        get: operations["LibraryController_listSessions"];
+        put?: never;
+        /** Registrar sessão de jogo (soma automaticamente em playtimeMinutes) */
+        post: operations["LibraryController_addSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/{id}/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover sessão de jogo (reverte duração em playtimeMinutes) */
+        delete: operations["LibraryController_removeSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/matches": {
@@ -748,7 +834,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Corrigir placar de confronto já finalizado (dono ou Admin; em mata-mata, antes da próxima rodada) */
+        patch: operations["TournamentsController_correctMatchResult"];
         trace?: never;
     };
     "/statistics/me": {
@@ -1216,6 +1303,111 @@ export interface paths {
         patch: operations["NotificationsController_markAsRead"];
         trace?: never;
     };
+    "/collections/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar coleções públicas da comunidade */
+        get: operations["CollectionsController_findPublic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar minhas coleções de jogos */
+        get: operations["CollectionsController_findMine"];
+        put?: never;
+        /** Criar nova coleção personalizada de jogos */
+        post: operations["CollectionsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalhar coleção (pública para todos; privada apenas para dono) */
+        get: operations["CollectionsController_findOne"];
+        put?: never;
+        post?: never;
+        /** Remover coleção própria */
+        delete: operations["CollectionsController_remove"];
+        options?: never;
+        head?: never;
+        /** Atualizar coleção própria */
+        patch: operations["CollectionsController_update"];
+        trace?: never;
+    };
+    "/collections/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adicionar jogo à coleção */
+        post: operations["CollectionsController_addItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{id}/items/{gameId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover jogo da coleção */
+        delete: operations["CollectionsController_removeItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rankings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ranking público de jogadores (por jogo ou categoria) */
+        get: operations["RankingsController_getRankings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1253,6 +1445,19 @@ export interface components {
              */
             refresh_token: string;
         };
+        ForgotPasswordDto: {
+            /** @example joao@example.com */
+            email: string;
+        };
+        ResetPasswordDto: {
+            /**
+             * @description Token one-time de redefinição enviado ao usuário
+             * @example a1b2c3d4e5f6...
+             */
+            token: string;
+            /** @example NovaSenhaForte123! */
+            newPassword: string;
+        };
         CreateUserDto: {
             /** @example João Silva */
             name: string;
@@ -1289,6 +1494,13 @@ export interface components {
             email?: string;
             /** @example https://example.com/avatar.jpg */
             avatarUrl?: string;
+            /**
+             * @description Identificador público único (3-40 caracteres: a-z, 0-9, _ ou -)
+             * @example joao_gamer
+             */
+            username?: string;
+            /** @default true */
+            isProfilePublic: boolean;
         };
         UpdateUserDto: {
             /** @example João Silva */
@@ -1506,6 +1718,14 @@ export interface components {
              */
             isFavorite: boolean;
             /** @example Excelente para jogar em equipe às quintas */
+            notes?: string;
+        };
+        CreatePlaySessionDto: {
+            /** @example 90 */
+            durationMinutes: number;
+            /** @example 2026-12-29T22:00:00.000Z */
+            playedAt?: string;
+            /** @example Zerei o capítulo 3 com os amigos */
             notes?: string;
         };
         CreateMatchDto: {
@@ -1837,6 +2057,34 @@ export interface components {
         UpdateCommentDto: {
             /** @example Comentário atualizado */
             content: string;
+        };
+        CreateCollectionDto: {
+            /** @example Co-op de Sexta */
+            name: string;
+            /** @example coop-de-sexta */
+            slug?: string;
+            /** @example Melhores jogos para jogar com a galera na sexta à noite */
+            description?: string;
+            /** @default false */
+            isPublic: boolean;
+        };
+        UpdateCollectionDto: {
+            /** @example Co-op de Sexta */
+            name?: string;
+            /** @example coop-de-sexta */
+            slug?: string;
+            /** @example Melhores jogos para jogar com a galera na sexta à noite */
+            description?: string;
+            /** @default false */
+            isPublic: boolean;
+        };
+        AddCollectionItemDto: {
+            /** @example 550e8400-e29b-41d4-a716-446655440000 */
+            gameId: string;
+            /** @default 0 */
+            position: number;
+            /** @example Imperdível no modo campanha! */
+            note?: string;
         };
     };
     responses: never;
@@ -2191,6 +2439,57 @@ export interface operations {
             };
         };
     };
+    AuthController_forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordDto"];
+            };
+        };
+        responses: {
+            /** @description Instruções enviadas (se existir) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordDto"];
+            };
+        };
+        responses: {
+            /** @description Senha redefinida com sucesso */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token inválido ou expirado */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     UsersController_findAll: {
         parameters: {
             query?: {
@@ -2283,6 +2582,36 @@ export interface operations {
             };
             /** @description Email já existe */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_getPublicProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Idioma da resposta (pt-br, en, es) */
+                "Accept-Language"?: string;
+            };
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Perfil público encontrado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Perfil não encontrado ou privado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2995,6 +3324,76 @@ export interface operations {
             };
         };
     };
+    LibraryController_listSessions: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada de sessões */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LibraryController_addSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlaySessionDto"];
+            };
+        };
+        responses: {
+            /** @description Sessão registrada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LibraryController_removeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessão removida */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MatchesController_findAll: {
         parameters: {
             query?: {
@@ -3635,6 +4034,31 @@ export interface operations {
         };
         responses: {
             /** @description Resultado registrado e campeonato atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TournamentsController_correctMatchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                matchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTournamentMatchResultDto"];
+            };
+        };
+        responses: {
+            /** @description Placar corrigido e torneio atualizado */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4326,6 +4750,199 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_findPublic: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lista paginada de coleções */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_findMine: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCollectionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCollectionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_addItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCollectionItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_removeItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RankingsController_getRankings: {
+        parameters: {
+            query?: {
+                /** @description Filtrar ranking por UUID do jogo */
+                gameId?: string;
+                category?: "sport" | "esport" | "board" | "card" | "other";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Leaderboard ordenado */
             200: {
                 headers: {
                     [name: string]: unknown;

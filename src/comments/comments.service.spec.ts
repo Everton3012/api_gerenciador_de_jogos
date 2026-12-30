@@ -17,6 +17,8 @@ function makeUser(id: string, role: UserRole = UserRole.USER): User {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: true,
     isActive: true,
     role,

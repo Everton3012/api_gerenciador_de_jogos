@@ -25,6 +25,8 @@ import { LoginDto } from './dto/login.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { OAuthExchangeDto } from './dto/oauth-exchange.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { FacebookAuthGuard } from './guards/facebook-auth.guard';
@@ -189,6 +191,30 @@ export class AuthController {
     return {
       message: this.i18n.translate('auth.LOGOUT_SUCCESS', { lang }),
     };
+  }
+
+  @Post('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Solicitar token one-time de redefinição de senha (retorna sandboxResetToken fora de produção)',
+  })
+  @ApiResponse({ status: 200, description: 'Instruções enviadas (se existir)' })
+  forgotPassword(@Body() dto: ForgotPasswordDto, @I18nLang() lang: string) {
+    return this.authService.requestPasswordReset(dto.email, lang);
+  }
+
+  @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Redefinir senha usando token one-time de recuperação',
+  })
+  @ApiResponse({ status: 200, description: 'Senha redefinida com sucesso' })
+  @ApiResponse({ status: 400, description: 'Token inválido ou expirado' })
+  resetPassword(@Body() dto: ResetPasswordDto, @I18nLang() lang: string) {
+    return this.authService.resetPassword(dto.token, dto.newPassword, lang);
   }
 
   private async handleOAuthCallback(user: User, res: Response): Promise<void> {

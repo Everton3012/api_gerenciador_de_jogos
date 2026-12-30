@@ -33,6 +33,8 @@ describe('UsersService', () => {
     provider: UserProvider.LOCAL,
     providerId: null,
     avatarUrl: null,
+    username: null,
+    isProfilePublic: true,
     emailVerified: false,
     isActive: true,
     role: UserRole.USER,

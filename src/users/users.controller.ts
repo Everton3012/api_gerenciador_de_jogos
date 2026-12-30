@@ -77,6 +77,19 @@ export class UsersController {
     return this.usersService.findAll(query);
   }
 
+  @Get('public/:username')
+  @ApiOperation({
+    summary: 'Perfil gamer público por username (sem dados privados)',
+  })
+  @ApiResponse({ status: 200, description: 'Perfil público encontrado' })
+  @ApiResponse({ status: 404, description: 'Perfil não encontrado ou privado' })
+  getPublicProfile(
+    @Param('username') username: string,
+    @I18nLang() lang: string,
+  ) {
+    return this.usersService.findPublicProfile(username, lang);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Obter perfil do usuário autenticado' })

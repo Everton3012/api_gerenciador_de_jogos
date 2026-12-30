@@ -715,6 +715,89 @@ export class TournamentsService {
     return this.findOne(tournamentId, lang);
   }
 
+  async correctMatchResult(
+    tournamentId: string,
+    matchId: string,
+    dto: RecordTournamentMatchResultDto,
+    currentUser: User,
+    lang?: string,
+  ): Promise<Tournament> {
+    await this.dataSource.transaction(async (manager) => {
+      const tournament = await manager.findOne(Tournament, {
+        where: { id: tournamentId },
+        relations: ['game', 'matches'],
+      });
+
+      if (!tournament) {
+        throw new NotFoundException(
+          this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+            lang,
+            args: { id: tournamentId },
+          }),
+        );
+      }
+
+      this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+      const matches = tournament.matches ?? [];
+      const match = matches.find((m) => m.id === matchId);
+      if (!match) {
+        throw new NotFoundException(
+          this.i18n.translate('tournaments.MATCH_NOT_FOUND', {
+            lang,
+            args: { id: matchId },
+          }),
+        );
+      }
+
+      if (match.status !== TournamentMatchStatus.FINISHED) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.MATCH_NOT_FINISHED', { lang }),
+        );
+      }
+
+      if (tournament.format === TournamentFormat.KNOCKOUT) {
+        const hasNextRound = matches.some((m) => m.round > match.round);
+        if (hasNextRound) {
+          throw new BadRequestException(
+            this.i18n.translate('tournaments.CANNOT_CORRECT_AFTER_NEXT_ROUND', {
+              lang,
+            }),
+          );
+        }
+      }
+
+      const isDraw = dto.scoreA === dto.scoreB;
+      if (isDraw && tournament.format === TournamentFormat.KNOCKOUT) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.KNOCKOUT_DRAW_NOT_ALLOWED', {
+            lang,
+          }),
+        );
+      }
+
+      if (isDraw && !tournament.game.allowDraw) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.DRAW_NOT_ALLOWED', { lang }),
+        );
+      }
+
+      match.scoreA = dto.scoreA;
+      match.scoreB = dto.scoreB;
+      match.isDraw = isDraw;
+      match.winnerId = isDraw
+        ? null
+        : dto.scoreA > dto.scoreB
+          ? match.participantAId
+          : match.participantBId;
+
+      await manager.save(TournamentMatch, match);
+    });
+
+    await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+    return this.findOne(tournamentId, lang);
+  }
+
   async getStandings(
     tournamentId: string,
     lang?: string,
@@ -780,19 +863,52 @@ export class TournamentsService {
       }
     }
 
+    const h2hPoints = new Map<string, number>();
+    const finishedDirectMatches = (tournament.matches ?? []).filter(
+      (m) =>
+        m.status === TournamentMatchStatus.FINISHED &&
+        m.participantAId &&
+        m.participantBId,
+    );
+
+    const recordH2H = (idA: string, idB: string, pts: number) => {
+      const key = `${idA}:${idB}`;
+      h2hPoints.set(key, (h2hPoints.get(key) ?? 0) + pts);
+    };
+
+    for (const m of finishedDirectMatches) {
+      const pA = m.participantAId!;
+      const pB = m.participantBId!;
+      if (m.isDraw) {
+        recordH2H(pA, pB, tournament.pointsForDraw);
+        recordH2H(pB, pA, tournament.pointsForDraw);
+      } else if (m.winnerId === pA) {
+        recordH2H(pA, pB, tournament.pointsForWin);
+        recordH2H(pB, pA, tournament.pointsForLoss);
+      } else {
+        recordH2H(pB, pA, tournament.pointsForWin);
+        recordH2H(pA, pB, tournament.pointsForLoss);
+      }
+    }
+
     return Array.from(table.values())
       .map((entry) => ({
         ...entry,
         scoreDiff: entry.scoreFor - entry.scoreAgainst,
       }))
-      .sort(
-        (a, b) =>
-          b.points - a.points ||
+      .sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        const h2hDiff =
+          (h2hPoints.get(`${b.participantId}:${a.participantId}`) ?? 0) -
+          (h2hPoints.get(`${a.participantId}:${b.participantId}`) ?? 0);
+        if (h2hDiff !== 0) return h2hDiff;
+        return (
           b.wins - a.wins ||
           b.scoreDiff - a.scoreDiff ||
           b.scoreFor - a.scoreFor ||
-          a.name.localeCompare(b.name),
-      );
+          a.name.localeCompare(b.name)
+        );
+      });
   }
 
   private resolvePlatformFeePercent(planId: string): number {

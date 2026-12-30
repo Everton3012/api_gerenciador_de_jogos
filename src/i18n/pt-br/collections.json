@@ -1,0 +1,6 @@
+{
+  "COLLECTION_NOT_FOUND": "Coleção {id} não encontrada",
+  "SLUG_ALREADY_EXISTS": "Você já possui uma coleção com este identificador",
+  "GAME_ALREADY_IN_COLLECTION": "Este jogo já está nesta coleção",
+  "ITEM_NOT_FOUND": "Jogo não encontrado nesta coleção"
+}

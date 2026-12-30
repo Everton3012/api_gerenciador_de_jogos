@@ -235,4 +235,32 @@ export class TournamentsController {
       lang,
     );
   }
+
+  @Patch(':id/matches/:matchId/result')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Corrigir placar de confronto já finalizado (dono ou Admin; em mata-mata, antes da próxima rodada)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Placar corrigido e torneio atualizado',
+  })
+  correctMatchResult(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body() dto: RecordTournamentMatchResultDto,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.tournamentsService.correctMatchResult(
+      id,
+      matchId,
+      dto,
+      user,
+      lang,
+    );
+  }
 }

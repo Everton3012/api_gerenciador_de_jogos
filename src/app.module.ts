@@ -25,6 +25,8 @@ import { BillingModule } from './billing/billing.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CommentsModule } from './comments/comments.module';
 import { TicketsModule } from './tickets/tickets.module';
+import { CollectionsModule } from './collections/collections.module';
+import { RankingsModule } from './rankings/rankings.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { CACHE_TTL_MS } from './common/constants/cache.constants';
@@ -69,6 +71,8 @@ import { validateEnv } from './config/env.validation';
     NotificationsModule,
     CommentsModule,
     TicketsModule,
+    CollectionsModule,
+    RankingsModule,
   ],
   controllers: [AppController],
   providers: [
