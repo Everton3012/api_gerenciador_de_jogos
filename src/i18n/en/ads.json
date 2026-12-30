@@ -1,0 +1,4 @@
+{
+  "CAMPAIGN_NOT_FOUND": "Ad campaign {id} not found or inactive",
+  "INVALID_DATE_WINDOW": "End date must be after start date"
+}

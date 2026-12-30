@@ -1,0 +1,4 @@
+{
+  "CAMPAIGN_NOT_FOUND": "Campanha de anúncio {id} não encontrada ou inativa",
+  "INVALID_DATE_WINDOW": "A data de término deve ser posterior à data de início"
+}

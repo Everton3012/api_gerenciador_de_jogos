@@ -60,6 +60,7 @@ describe('TournamentsService', () => {
     findOne: jest.Mock;
     create: jest.Mock;
     save: jest.Mock;
+    update: jest.Mock;
   };
   let dataSource: { transaction: jest.Mock };
   let cacheManager: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
@@ -111,6 +112,7 @@ describe('TournamentsService', () => {
           ...data,
         };
       }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     dataSource = {
       transaction: jest.fn(async (cb) => cb(manager)),
@@ -248,19 +250,23 @@ describe('TournamentsService', () => {
     };
 
     manager.save.mockClear();
-    manager.findOne.mockResolvedValue({
+    const inProgressTournament = {
       ...tournament,
       game,
       status: TournamentStatus.IN_PROGRESS,
       matches: [pendingMatch, byeMatch],
-    });
+    };
+    manager.findOne.mockResolvedValue(inProgressTournament);
+    tournamentsRepo.findOne.mockResolvedValue(inProgressTournament);
 
-    await service.recordMatchResult(
+    const updatedTournament = await service.recordMatchResult(
       't2',
       'match-r1',
       { scoreA: 2, scoreB: 1 },
       owner,
     );
+
+    expect(updatedTournament.id).toBe('t2');
 
     const nextRoundCalls = manager.save.mock.calls
       .filter(([entity]) => entity.name === 'TournamentMatch')
@@ -299,6 +305,22 @@ describe('TournamentsService', () => {
 
     await expect(
       service.recordMatchResult('t3', 'm1', { scoreA: 1, scoreB: 1 }, owner),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects recording match results when tournament is not in progress', async () => {
+    manager.findOne.mockResolvedValue({
+      id: 't3',
+      format: TournamentFormat.LEAGUE,
+      status: TournamentStatus.REGISTRATION_OPEN,
+      createdById: owner.id,
+      game,
+      participants: [],
+      matches: [],
+    });
+
+    await expect(
+      service.recordMatchResult('t3', 'm1', { scoreA: 1, scoreB: 0 }, owner),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

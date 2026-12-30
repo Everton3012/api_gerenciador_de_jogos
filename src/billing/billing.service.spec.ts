@@ -1,0 +1,293 @@
+import { createHmac } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Cache } from 'cache-manager';
+import type { ConfigService } from '@nestjs/config';
+import type { I18nService } from 'nestjs-i18n';
+import type { DataSource, Repository } from 'typeorm';
+import { CACHE_KEYS } from '../common/constants/cache.constants';
+import type { PlansService } from '../plans/plans.service';
+import { User } from '../users/entities/user.entity';
+import { UserPlan, UserProvider, UserRole } from '../users/enums';
+import { BillingService } from './billing.service';
+import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
+import { Subscription } from './entities/subscription.entity';
+import { BillingProvider, SubscriptionStatus } from './enums';
+import { MercadoPagoProvider } from './providers/mercado-pago.provider';
+
+function makeUser(
+  id = '11111111-1111-4111-8111-111111111111',
+  role: UserRole = UserRole.USER,
+): User {
+  return {
+    id,
+    name: 'Player One',
+    email: 'player1@example.com',
+    password: null,
+    provider: UserProvider.LOCAL,
+    providerId: null,
+    avatarUrl: null,
+    emailVerified: true,
+    isActive: true,
+    role,
+    plan: UserPlan.FREE,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+describe('BillingService & MercadoPagoProvider', () => {
+  let service: BillingService;
+  let provider: MercadoPagoProvider;
+  let subscriptionsRepo: {
+    create: jest.Mock;
+    save: jest.Mock;
+    find: jest.Mock;
+    findOne: jest.Mock;
+    findAndCount: jest.Mock;
+  };
+  let plansService: { findOne: jest.Mock };
+  let envMap: Record<string, string | undefined>;
+  let configService: { get: jest.Mock };
+  let manager: {
+    findOne: jest.Mock;
+    findOneOrFail: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    update: jest.Mock;
+  };
+  let dataSource: { transaction: jest.Mock };
+  let cacheManager: { del: jest.Mock };
+  let i18n: { translate: jest.Mock };
+
+  beforeEach(() => {
+    envMap = {
+      NODE_ENV: 'development',
+      BILLING_SANDBOX_MODE: 'true',
+      FRONTEND_URL: 'http://localhost:3001',
+      API_URL: 'http://localhost:3000',
+    };
+
+    configService = {
+      get: jest.fn((key: string) => envMap[key]),
+    };
+
+    provider = new MercadoPagoProvider(
+      configService as unknown as ConfigService,
+    );
+
+    subscriptionsRepo = {
+      create: jest.fn((data) => ({ ...data })),
+      save: jest.fn(async (data) => ({ id: data.id ?? 'sub-1', ...data })),
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn(),
+      findAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+
+    plansService = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 'pro',
+        name: 'Pro',
+        price: 3990,
+        currency: 'BRL',
+        isEnterprise: false,
+      }),
+    };
+
+    manager = {
+      findOne: jest.fn().mockResolvedValue(null),
+      findOneOrFail: jest.fn(),
+      create: jest.fn((_entity, data) => ({ ...data })),
+      save: jest.fn(async (_entity, data) => ({
+        id: data.id ?? 'saved-1',
+        ...data,
+      })),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+
+    dataSource = {
+      transaction: jest.fn(async (cb) => cb(manager)),
+    };
+    cacheManager = {
+      del: jest.fn().mockResolvedValue(undefined),
+    };
+    i18n = {
+      translate: jest.fn((key: string) => key),
+    };
+
+    service = new BillingService(
+      subscriptionsRepo as unknown as Repository<Subscription>,
+      plansService as unknown as PlansService,
+      provider,
+      configService as unknown as ConfigService,
+      dataSource as unknown as DataSource,
+      i18n as unknown as I18nService,
+      cacheManager as unknown as Cache,
+    );
+  });
+
+  it('creates a sandbox checkout session for the Pro plan', async () => {
+    const result = await service.createCheckout(makeUser(), { planId: 'pro' });
+
+    expect(result.isSandbox).toBe(true);
+    expect(result.planId).toBe('pro');
+    expect(result.amountCents).toBe(3990);
+    expect(result.status).toBe(SubscriptionStatus.PENDING);
+    expect(result.checkoutUrl).toContain(
+      'http://localhost:3001/billing/checkout',
+    );
+  });
+
+  it('rejects checkout for free or enterprise plans', async () => {
+    plansService.findOne.mockResolvedValueOnce({
+      id: 'free',
+      name: 'Free',
+      price: 0,
+      currency: 'BRL',
+      isEnterprise: false,
+    });
+
+    await expect(
+      service.createCheckout(makeUser(), { planId: 'free' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('verifies Mercado Pago HMAC webhook signatures strictly when secret is configured', () => {
+    envMap.MERCADO_PAGO_WEBHOOK_SECRET = 'super-webhook-secret';
+    const dataId = '987654321';
+    const requestId = 'req-abc-123';
+    const ts = '1700000000';
+    const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
+    const validSig = createHmac('sha256', 'super-webhook-secret')
+      .update(manifest)
+      .digest('hex');
+
+    expect(() =>
+      provider.verifyWebhookSignature(
+        `ts=${ts},v1=${validSig}`,
+        requestId,
+        dataId,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      provider.verifyWebhookSignature(
+        `ts=${ts},v1=${'0'.repeat(64)}`,
+        requestId,
+        dataId,
+      ),
+    ).toThrow(UnauthorizedException);
+  });
+
+  it('rejects unsigned webhooks in production when secret is missing', () => {
+    envMap.NODE_ENV = 'production';
+    envMap.MERCADO_PAGO_WEBHOOK_SECRET = undefined;
+
+    expect(() =>
+      provider.verifyWebhookSignature(undefined, undefined, '123'),
+    ).toThrow(UnauthorizedException);
+  });
+
+  it('upgrades user plan on approved webhook and ignores duplicate events', async () => {
+    const user = makeUser();
+    const sub: Partial<Subscription> = {
+      id: 'sub-1',
+      userId: user.id,
+      planId: 'pro',
+      externalReference: 'ref-123',
+      status: SubscriptionStatus.PENDING,
+    };
+
+    manager.findOne
+      .mockResolvedValueOnce(null) // webhook event not seen
+      .mockResolvedValueOnce(sub); // subscription lookup
+
+    const res1 = await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-1',
+        type: 'payment',
+        data: {
+          id: 'pay-1',
+          status: 'approved',
+          external_reference: 'ref-123',
+        },
+      },
+      {},
+    );
+
+    expect(res1).toEqual({
+      received: true,
+      status: SubscriptionStatus.ACTIVE,
+    });
+    expect(manager.update).toHaveBeenCalledWith(
+      User,
+      { id: user.id },
+      { plan: UserPlan.PRO },
+    );
+    expect(cacheManager.del).toHaveBeenCalledWith(
+      CACHE_KEYS.USER_PLAN(user.id),
+    );
+
+    // Duplicate delivery
+    cacheManager.del.mockClear();
+    manager.findOne.mockResolvedValueOnce({
+      id: 'wh-1',
+      provider: BillingProvider.MERCADO_PAGO,
+      eventId: 'evt-1',
+    } as PaymentWebhookEvent);
+
+    const res2 = await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-1',
+        type: 'payment',
+        data: {
+          id: 'pay-1',
+          status: 'approved',
+          external_reference: 'ref-123',
+        },
+      },
+      {},
+    );
+
+    expect(res2).toEqual({ received: true, duplicate: true });
+    expect(cacheManager.del).not.toHaveBeenCalled();
+  });
+
+  it('blocks sandbox confirmation in production', async () => {
+    envMap.NODE_ENV = 'production';
+    await expect(
+      service.confirmSandboxSubscription('sub-1', makeUser()),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('immediately cancels subscription and downgrades user to Free with cache invalidation', async () => {
+    const user = makeUser();
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-active',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: false,
+    });
+
+    const updated = await service.cancelMySubscription(user, {
+      immediate: true,
+    });
+
+    expect(updated.status).toBe(SubscriptionStatus.CANCELLED);
+    expect(manager.update).toHaveBeenCalledWith(
+      User,
+      { id: user.id },
+      { plan: UserPlan.FREE },
+    );
+    expect(cacheManager.del).toHaveBeenCalledWith(
+      CACHE_KEYS.USER_BY_ID(user.id),
+    );
+    expect(cacheManager.del).toHaveBeenCalledWith(
+      CACHE_KEYS.USER_PLAN(user.id),
+    );
+  });
+});

@@ -146,7 +146,12 @@ export class PlansService {
     userId: string,
     feature: keyof Pick<
       Plan['features'],
-      'advancedStats' | 'knockoutMode' | 'teamManagement' | 'prioritySupport'
+      | 'advancedStats'
+      | 'knockoutMode'
+      | 'teamManagement'
+      | 'prioritySupport'
+      | 'adFree'
+      | 'customSponsors'
     >,
     lang?: string,
   ): Promise<boolean> {
@@ -208,7 +213,12 @@ export class PlansService {
     userId: string,
     feature: keyof Pick<
       Plan['features'],
-      'advancedStats' | 'knockoutMode' | 'teamManagement' | 'prioritySupport'
+      | 'advancedStats'
+      | 'knockoutMode'
+      | 'teamManagement'
+      | 'prioritySupport'
+      | 'adFree'
+      | 'customSponsors'
     >,
     lang?: string,
   ): Promise<void> {
@@ -263,6 +273,7 @@ export class PlansService {
   ): Promise<{
     plan: string;
     price: number;
+    showAds: boolean;
     features: Plan['features'];
     usage: {
       matchesThisMonth: number;
@@ -279,6 +290,7 @@ export class PlansService {
     return {
       plan: userPlan.name,
       price: userPlan.price,
+      showAds: !userPlan.features.adFree,
       features: userPlan.features,
       usage: {
         matchesThisMonth,

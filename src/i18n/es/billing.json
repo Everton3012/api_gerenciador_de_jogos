@@ -1,0 +1,7 @@
+{
+  "INVALID_PLAN_FOR_CHECKOUT": "Este plan no está disponible para pago directo",
+  "NO_ACTIVE_SUBSCRIPTION": "No tienes una suscripción activa en este momento",
+  "SUBSCRIPTION_NOT_FOUND": "Suscripción {id} no encontrada",
+  "SANDBOX_DISABLED_IN_PRODUCTION": "La confirmación sandbox está deshabilitada en producción",
+  "NOT_A_SANDBOX_SUBSCRIPTION": "Esta suscripción no es de tipo sandbox"
+}

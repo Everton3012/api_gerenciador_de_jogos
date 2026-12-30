@@ -2198,7 +2198,7 @@
         },
         "responses": {
           "200": {
-            "description": "Resultado registrado"
+            "description": "Resultado registrado e campeonato atualizado"
           }
         },
         "security": [
@@ -2254,6 +2254,565 @@
           "statistics"
         ]
       }
+    },
+    "/ads/config": {
+      "get": {
+        "operationId": "AdsController_getConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Configuração de exibição"
+          }
+        },
+        "summary": "Configuração de anúncios para o frontend (AdSense + diretos conforme plano adFree)",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads/serve": {
+      "get": {
+        "operationId": "AdsController_serve",
+        "parameters": [
+          {
+            "name": "slot",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "home_banner",
+              "type": "string",
+              "enum": [
+                "home_banner",
+                "tournament_header",
+                "tournament_sidebar",
+                "library_banner",
+                "match_card"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sport",
+                "esport",
+                "board",
+                "card",
+                "other"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 5,
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campanhas elegíveis para o slot"
+          }
+        },
+        "summary": "Entregar campanhas ativas para um slot (retorna vazio se usuário for adFree)",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads/{id}/impression": {
+      "post": {
+        "operationId": "AdsController_trackImpression",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Impressão contabilizada"
+          }
+        },
+        "summary": "Registrar impressão de campanha ativa",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads/{id}/click": {
+      "post": {
+        "operationId": "AdsController_trackClick",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clique contabilizado"
+          }
+        },
+        "summary": "Registrar clique em campanha ativa",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads": {
+      "post": {
+        "operationId": "AdsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdCampaignDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Campanha criada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar campanha de anúncio (Admin)",
+        "tags": [
+          "ads"
+        ]
+      },
+      "get": {
+        "operationId": "AdsController_findAll",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "slot",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "home_banner",
+                "tournament_header",
+                "tournament_sidebar",
+                "library_banner",
+                "match_card"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "active",
+                "paused",
+                "ended"
+              ]
+            }
+          },
+          {
+            "name": "targetCategory",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sport",
+                "esport",
+                "board",
+                "card",
+                "other"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar campanhas de anúncio (Admin)",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads/{id}": {
+      "get": {
+        "operationId": "AdsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Detalhar campanha de anúncio (Admin)",
+        "tags": [
+          "ads"
+        ]
+      },
+      "patch": {
+        "operationId": "AdsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdCampaignDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar campanha de anúncio (Admin)",
+        "tags": [
+          "ads"
+        ]
+      },
+      "delete": {
+        "operationId": "AdsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover campanha de anúncio (Admin)",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/ads/{id}/metrics": {
+      "get": {
+        "operationId": "AdsController_getMetrics",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Métricas da campanha: impressões, cliques e CTR (Admin)",
+        "tags": [
+          "ads"
+        ]
+      }
+    },
+    "/billing/checkout": {
+      "post": {
+        "operationId": "BillingController_createCheckout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sessão de checkout criada com URL de pagamento"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Iniciar checkout de assinatura mensal (Mercado Pago / modo sandbox)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/subscription": {
+      "get": {
+        "operationId": "BillingController_getMySubscription",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consultar assinatura atual e histórico do usuário autenticado",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/subscription/cancel": {
+      "post": {
+        "operationId": "BillingController_cancelMySubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSubscriptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancelar assinatura ativa (no fim do período ou imediatamente)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/sandbox/confirm/{subscriptionId}": {
+      "post": {
+        "operationId": "BillingController_confirmSandbox",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar pagamento sandbox (desabilitado em produção) para testar upgrade e adFree",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/webhooks/mercadopago": {
+      "post": {
+        "operationId": "BillingController_handleMercadoPagoWebhook",
+        "parameters": [
+          {
+            "name": "x-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Webhook idempotente do Mercado Pago (com validação HMAC em produção)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/admin/subscriptions": {
+      "get": {
+        "operationId": "BillingController_findAllAdmin",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "active",
+                "past_due",
+                "cancelled",
+                "expired"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar todas as assinaturas (Admin)",
+        "tags": [
+          "billing"
+        ]
+      }
     }
   },
   "info": {
@@ -2298,6 +2857,14 @@
     {
       "name": "statistics",
       "description": "Estatísticas pessoais e avançadas (SaaS)"
+    },
+    {
+      "name": "ads",
+      "description": "Anúncios diretos, configuração AdSense (adFree) e métricas de campanha"
+    },
+    {
+      "name": "billing",
+      "description": "Assinaturas SaaS, checkout Mercado Pago (sandbox/produção) e webhooks idempotentes"
     }
   ],
   "servers": [
@@ -2974,6 +3541,26 @@
           "scores"
         ]
       },
+      "TournamentSponsorDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Loja Gamer XYZ"
+          },
+          "logoUrl": {
+            "type": "string",
+            "example": "https://exemplo.com/logo.png"
+          },
+          "websiteUrl": {
+            "type": "string",
+            "example": "https://exemplo.com"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "CreateTournamentDto": {
         "type": "object",
         "properties": {
@@ -3027,6 +3614,13 @@
           "endDate": {
             "type": "string",
             "example": "2027-01-20T22:00:00.000Z"
+          },
+          "sponsors": {
+            "description": "Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TournamentSponsorDto"
+            }
           }
         },
         "required": [
@@ -3064,6 +3658,13 @@
           },
           "endDate": {
             "type": "string"
+          },
+          "sponsors": {
+            "description": "Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TournamentSponsorDto"
+            }
           }
         }
       },
@@ -3108,6 +3709,182 @@
           "scoreA",
           "scoreB"
         ]
+      },
+      "CreateAdCampaignDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Promoção Headset Pro Gamer"
+          },
+          "advertiserName": {
+            "type": "string",
+            "example": "Loja Gamer XYZ"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "home_banner",
+              "tournament_header",
+              "tournament_sidebar",
+              "library_banner",
+              "match_card"
+            ],
+            "example": "home_banner"
+          },
+          "targetCategory": {
+            "type": "string",
+            "enum": [
+              "sport",
+              "esport",
+              "board",
+              "card",
+              "other"
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://cdn.exemplo.com/banners/headset.jpg"
+          },
+          "targetUrl": {
+            "type": "string",
+            "example": "https://lojagamer.exemplo.com/promo"
+          },
+          "ctaText": {
+            "type": "string",
+            "example": "Aproveitar oferta"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused",
+              "ended"
+            ],
+            "default": "draft"
+          },
+          "priority": {
+            "type": "number",
+            "example": 10,
+            "default": 1,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "startsAt": {
+            "type": "string",
+            "example": "2027-01-01T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": "string",
+            "example": "2027-02-01T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "title",
+          "advertiserName",
+          "slot",
+          "imageUrl",
+          "targetUrl"
+        ]
+      },
+      "UpdateAdCampaignDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Promoção Headset Pro Gamer"
+          },
+          "advertiserName": {
+            "type": "string",
+            "example": "Loja Gamer XYZ"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "home_banner",
+              "tournament_header",
+              "tournament_sidebar",
+              "library_banner",
+              "match_card"
+            ],
+            "example": "home_banner"
+          },
+          "targetCategory": {
+            "type": "string",
+            "enum": [
+              "sport",
+              "esport",
+              "board",
+              "card",
+              "other"
+            ]
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://cdn.exemplo.com/banners/headset.jpg"
+          },
+          "targetUrl": {
+            "type": "string",
+            "example": "https://lojagamer.exemplo.com/promo"
+          },
+          "ctaText": {
+            "type": "string",
+            "example": "Aproveitar oferta"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused",
+              "ended"
+            ],
+            "default": "draft"
+          },
+          "priority": {
+            "type": "number",
+            "example": 10,
+            "default": 1,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "startsAt": {
+            "type": "string",
+            "example": "2027-01-01T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": "string",
+            "example": "2027-02-01T00:00:00.000Z"
+          }
+        }
+      },
+      "CreateCheckoutDto": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "pro"
+            ],
+            "example": "pro",
+            "description": "Plano pago para assinatura mensal via Mercado Pago"
+          }
+        },
+        "required": [
+          "planId"
+        ]
+      },
+      "CancelSubscriptionDto": {
+        "type": "object",
+        "properties": {
+          "immediate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual"
+          }
+        }
       }
     }
   }

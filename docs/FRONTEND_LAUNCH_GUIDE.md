@@ -1,0 +1,602 @@
+# Guia Completo de Integração Frontend (Nuxt 4) — MVP, Anúncios & Faturamento
+
+Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
+
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**55 paths**, **30 schemas**, **11 tags**) e `docs/contracts/api.types.d.ts`.
+
+---
+
+## 1. Visão Geral, Portas, CORS e Headers
+
+| Item | Valor padrão (dev) |
+|---|---|
+| Backend NestJS (`apiBaseUrl`) | `http://localhost:3000` (sem prefixo global `/api`) |
+| Frontend Nuxt (`appUrl`) | `http://localhost:3001` (já liberado no CORS em dev) |
+| Swagger UI | `http://localhost:3000/api` |
+| OpenAPI JSON ao vivo | `http://localhost:3000/api-json` |
+| Healthcheck | `GET http://localhost:3000/health` |
+| Rate Limit global | `100 req / 60s` por IP (`429` se exceder) |
+
+### CORS em desenvolvimento vs produção
+- Em desenvolvimento (`NODE_ENV !== 'production'`), o backend libera automaticamente `http://localhost:3000`, `http://localhost:3001`, `http://localhost:5173` (e equivalentes `127.0.0.1`), mesmo se `CORS_ORIGIN` estiver restrito.
+- Em produção, apenas as origens definidas em `CORS_ORIGIN` e `FRONTEND_URL` são aceitas.
+
+### Headers recomendados no `apiFetch`
+```http
+Content-Type: application/json
+Authorization: Bearer <access_token>
+Accept-Language: pt-br
+```
+
+### Idioma das mensagens (i18n)
+A API responde mensagens traduzidas em **`pt-br`** (padrão), **`en`** e **`es`**, lendo nesta ordem:
+1. Query param `?lang=en`
+2. Header `Accept-Language: pt-br | en | es`
+3. Header `x-lang: pt-br | en | es`
+
+### Rastreamento e validação estrita
+- Toda resposta inclui o header **`X-Request-Id`** (também presente em erros JSON como `requestId`).
+- A API usa `ValidationPipe` com `whitelist: true` e `forbidNonWhitelisted: true` — **envie somente os campos documentados**, senão recebe `400 Bad Request`.
+- Todos os `:id` validam UUID v4 (`ParseUUIDPipe`).
+
+### Padrão de Paginação (`PaginatedResult<T>`)
+Listagens paginadas aceitam `?page=1&limit=20` (`limit` de `1` a `100`) e retornam:
+```ts
+export interface PaginatedResult<T> {
+  data: T[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
+}
+```
+
+### Padrão de Erro (`ApiErrorResponse`)
+```ts
+export interface ApiErrorResponse {
+  statusCode: number;
+  error: string;
+  message: string | string[];
+  path: string;
+  requestId?: string;
+  timestamp: string;
+}
+```
+
+| Status | Significado comum |
+|---|---|
+| `400` | Dados inválidos, campo não permitido, UUID inválido, transição de status inválida ou regra de jogo violada |
+| `401` | Sem token, `access_token` expirado, `refresh_token` inválido/revogado ou conta desativada |
+| `403` | Sem permissão (`admin`), recurso de outro usuário ou limite/feature do plano atingido |
+| `404` | Recurso não encontrado |
+| `409` | Conflito de unicidade (e-mail já cadastrado, `slug` duplicado, participante repetido, jogo já na biblioteca) |
+| `429` | Limite de requisições por minuto excedido |
+| `503` | Provedor OAuth não configurado, gateway indisponível ou banco offline (`/health`) |
+
+---
+
+## 2. Contratos TypeScript Automáticos
+
+Para evitar divergência manual de tipos entre backend e Nuxt:
+
+1. No repositório do backend, sempre que houver mudança em controllers ou DTOs:
+   ```powershell
+   npm run contracts:generate
+   ```
+2. Copie `docs/contracts/api.types.d.ts` para o Nuxt, ex.: `app/types/api.types.d.ts`.
+3. Importe os tipos gerados diretamente:
+   ```ts
+   import type { paths, components } from '~/types/api.types';
+
+   type GameListResponse =
+     paths['/games']['get']['responses'][200]['content']['application/json'];
+   type CreateGameBody = components['schemas']['CreateGameDto'];
+   ```
+
+---
+
+## 3. Autenticação (`/auth`) e Perfil (`/users/me`)
+
+Tokens JWT (`snake_case` no topo da resposta):
+- `access_token`: TTL curto (`15m`).
+- `refresh_token`: TTL longo (`30d`), **rotacionado** a cada refresh e **revogado** no logout.
+
+### Endpoints de Autenticação
+
+| Método | Rota | Acesso | Rate Limit | Body / Retorno |
+|---|---|---|---|---|
+| `POST` | `/auth/register` | Público | `10 / 60s` | Body: `{ name, email, password }` (`min 6` no back, `min 8` no front) → `201` `{ access_token, refresh_token, user }` |
+| `POST` | `/auth/login` | Público | `10 / 60s` | Body: `{ email, password }` → `200` `{ access_token, refresh_token, user }` |
+| `GET` | `/auth/me` | JWT | Global | `200` `User` (inclui `plan`, `role`, `createdAt`, `updatedAt`; nunca inclui `password`) |
+| `POST` | `/auth/refresh` | Público | `20 / 60s` | Body: `{ refresh_token }` → `200` `{ access_token, refresh_token }` |
+| `POST` | `/auth/logout` | Público | Global | Body: `{ refresh_token }` → `200` (revoga o `jti` do refresh token) |
+| `GET` | `/auth/google` | Público | Global | `302` para OAuth ou `503` se não configurado |
+| `GET` | `/auth/facebook` | Público | Global | `302` para OAuth ou `503` se não configurado |
+| `GET` | `/auth/discord` | Público | Global | `302` para OAuth ou `503` se não configurado |
+| `POST` | `/auth/oauth/exchange` | Público | `10 / 60s` | Body: `{ code }` (one-time code, TTL `60s`) → `200` `{ access_token, refresh_token, user }` |
+
+> **Observações importantes:**
+> - `RegisterDto` e `LoginDto` normalizam automaticamente `name` (`trim`) e `email` (`trim` + `lowercase`).
+> - `login` já retorna `createdAt` e `updatedAt` dentro de `user`.
+> - **`POST /auth/forgot-password` ainda não está implementado no backend** (depende de SMTP/Resend). No MVP, exiba um aviso *"Recuperação de senha em breve"* para não gerar erro `404` ao usuário.
+> - No callback OAuth do Nuxt, execute `POST /auth/oauth/exchange` **somente no client (`onMounted`)** para não consumir o one-time code duas vezes em SSR.
+
+### Endpoints de Perfil e Usuários (`/users`)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/users/me` | JWT | Dados do usuário autenticado |
+| `PATCH` | `/users/me` | JWT | Atualiza **apenas** `{ name?, email?, avatarUrl? }` (`role`/`plan`/`isActive`/`emailVerified` retornam `400`) |
+| `POST` | `/users/me/change-password` | JWT | Troca senha (`{ currentPassword, newPassword }`) |
+| `GET` | `/users/:id` | Próprio ou Admin | Detalha usuário |
+| `GET` | `/users` | Admin | Lista paginada (`role`, `plan`, `search`, `sortBy`, `sortOrder`) |
+| `POST` | `/users` | Admin | Cria usuário |
+| `PATCH` | `/users/:id` | Admin | Atualiza usuário |
+| `PATCH` | `/users/:id/plan` | Admin | Altera plano manualmente (`{ plan }`) |
+| `DELETE` | `/users/:id` | Admin | Soft delete |
+
+---
+
+## 4. Planos e Feature Gating (`/plans`)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/plans` | Público | Lista planos ativos (`free`, `basic`, `pro`, `enterprise`) |
+| `GET` | `/plans/compare` | Público | Comparação com campo `recommended: true` (`pro`) |
+| `GET` | `/plans/:id` | Público | Detalhes de um plano |
+| `GET` | `/plans/my-plan` | JWT | Plano atual, **`showAds`**, `features` e `usage` real do mês |
+| `GET` | `/plans/upgrade-options` | JWT | Planos superiores ao atual |
+
+### Matriz de Planos (preços em centavos `BRL`)
+
+| Plano | Preço | Partidas/mês | Torneios/mês | `knockoutMode` | `advancedStats` | `adFree` | `customSponsors` |
+|---|---:|---:|---:|:---:|:---:|:---:|:---:|
+| `free` | `0` (Grátis) | `10` | `1` | Não | Não | **Não** | Não |
+| `basic` | `1990` (R\$ 19,90) | `50` | `5` | Sim | Não | **Sim** | Não |
+| `pro` | `3990` (R\$ 39,90) | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
+| `enterprise` | Sob consulta | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
+
+### Resposta de `GET /plans/my-plan`
+```ts
+export interface MyPlanResponse {
+  plan: string;
+  price: number;
+  showAds: boolean; // derivado de !features.adFree
+  features: {
+    maxMatchesPerMonth: number | null;
+    maxTournamentsPerMonth: number | null;
+    advancedStats: boolean;
+    knockoutMode: boolean;
+    teamManagement: boolean;
+    prioritySupport: boolean;
+    adFree?: boolean;
+    customSponsors?: boolean;
+  };
+  usage: {
+    matchesThisMonth: number;
+    tournamentsThisMonth: number;
+  };
+}
+```
+
+---
+
+## 5. Anúncios (`adFree` + Google AdSense + Banners Diretos — `/ads`)
+
+Usuários no plano **`free`** (e visitantes anônimos) veem anúncios. Assinantes **`basic`, `pro` e `enterprise`** recebem `adFree: true` / `showAds: false` e **não devem ver nenhum anúncio nem carregar o script do AdSense**.
+
+### Endpoints
+
+| Método | Rota | Acesso | Rate Limit | Descrição |
+|---|---|---|---|---|
+| `GET` | `/ads/config` | Público ou JWT opcional | Global | `{ showAds, adFree, adsenseClientId, provider }` |
+| `GET` | `/ads/serve` | Público ou JWT opcional | Global | Query: `slot` (obrig.), `category?`, `limit?` (`1..5`) → `{ showAds, items }` |
+| `POST` | `/ads/:id/impression` | Público | `60 / 60s` | Contabiliza 1 impressão atômica (`{ ok: true }`) |
+| `POST` | `/ads/:id/click` | Público | `30 / 60s` | Contabiliza 1 clique atômico (`{ ok: true }`) |
+| `POST` | `/ads` | Admin | Global | Cria campanha (`status`: `draft`/`active`/`paused`/`ended`) |
+| `GET` | `/ads` | Admin | Global | Lista campanhas paginada (`slot`, `status`, `targetCategory`) |
+| `GET` | `/ads/:id` | Admin | Global | Detalha campanha |
+| `GET` | `/ads/:id/metrics` | Admin | Global | `{ campaignId, impressions, clicks, ctrPercent }` |
+| `PATCH` | `/ads/:id` | Admin | Global | Atualiza campanha |
+| `DELETE` | `/ads/:id` | Admin | Global | Remove campanha (`204`) |
+
+### Slots disponíveis (`AdSlot`)
+- `home_banner`
+- `tournament_header`
+- `tournament_sidebar`
+- `library_banner`
+- `match_card`
+
+### Tipos TypeScript
+```ts
+export type AdSlot =
+  | 'home_banner'
+  | 'tournament_header'
+  | 'tournament_sidebar'
+  | 'library_banner'
+  | 'match_card';
+
+export type GameCategory = 'sport' | 'esport' | 'board' | 'card' | 'other';
+
+export interface AdConfigResponse {
+  showAds: boolean;
+  adFree: boolean;
+  adsenseClientId: string | null;
+  provider: 'adsense_and_direct' | 'direct_only';
+}
+
+export interface AdItem {
+  id: string;
+  title: string;
+  advertiserName: string;
+  slot: AdSlot;
+  targetCategory: GameCategory | null;
+  imageUrl: string;
+  targetUrl: string;
+  ctaText: string | null;
+}
+
+export interface ServeAdsResponse {
+  showAds: boolean;
+  items: AdItem[];
+}
+
+export interface AdMetricsResponse {
+  campaignId: string;
+  impressions: number;
+  clicks: number;
+  ctrPercent: number;
+}
+```
+
+### Exemplo de Composable: `app/composables/useAds.ts`
+```ts
+import type { AdConfigResponse, AdSlot, GameCategory, ServeAdsResponse } from '~/types/ads';
+
+export function useAds() {
+  const configState = useState<AdConfigResponse | null>('ads:config', () => null);
+  const { apiFetch } = useApi(); // seu wrapper de $fetch já existente
+
+  async function loadAdConfig(force = false): Promise<AdConfigResponse> {
+    if (configState.value && !force) {
+      return configState.value;
+    }
+
+    const res = await apiFetch<AdConfigResponse>('/ads/config');
+    configState.value = res;
+    return res;
+  }
+
+  async function fetchSlotAds(
+    slot: AdSlot,
+    options?: { category?: GameCategory; limit?: number },
+  ): Promise<ServeAdsResponse> {
+    const query = new URLSearchParams({ slot });
+    if (options?.category) query.set('category', options.category);
+    if (options?.limit) query.set('limit', String(options.limit));
+
+    return apiFetch<ServeAdsResponse>(`/ads/serve?${query.toString()}`);
+  }
+
+  async function trackImpression(id: string): Promise<void> {
+    await apiFetch(`/ads/${id}/impression`, { method: 'POST', skipAuth: true }).catch(() => {});
+  }
+
+  async function trackClick(id: string): Promise<void> {
+    await apiFetch(`/ads/${id}/click`, { method: 'POST', skipAuth: true }).catch(() => {});
+  }
+
+  return {
+    adConfig: configState,
+    showAds: computed(() => configState.value?.showAds ?? false),
+    adFree: computed(() => configState.value?.adFree ?? false),
+    loadAdConfig,
+    fetchSlotAds,
+    trackImpression,
+    trackClick,
+  };
+}
+```
+
+### Exemplo de Componente: `app/components/ads/AdBanner.vue`
+```vue
+<script setup lang="ts">
+import type { AdItem, AdSlot, GameCategory } from '~/types/ads';
+
+const props = defineProps<{
+  slotName: AdSlot;
+  category?: GameCategory;
+}>();
+
+const { loadAdConfig, fetchSlotAds, trackImpression, trackClick } = useAds();
+const ad = ref<AdItem | null>(null);
+const bannerEl = ref<HTMLElement | null>(null);
+let tracked = false;
+let observer: IntersectionObserver | null = null;
+
+onMounted(async () => {
+  const cfg = await loadAdConfig();
+  if (!cfg.showAds) return;
+
+  const served = await fetchSlotAds(props.slotName, {
+    category: props.category,
+    limit: 1,
+  });
+  if (!served.showAds || !served.items.length) return;
+
+  ad.value = served.items[0] ?? null;
+
+  await nextTick();
+  if (ad.value && bannerEl.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (!tracked && entries.some((e) => e.isIntersecting) && ad.value) {
+          tracked = true;
+          void trackImpression(ad.value.id);
+          observer?.disconnect();
+        }
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(bannerEl.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+});
+
+function handleClick() {
+  if (ad.value) {
+    void trackClick(ad.value.id);
+  }
+}
+</script>
+
+<template>
+  <a
+    v-if="ad"
+    ref="bannerEl"
+    :href="ad.targetUrl"
+    target="_blank"
+    rel="noopener noreferrer sponsored"
+    class="block overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
+    @click="handleClick"
+  >
+    <img :src="ad.imageUrl" :alt="ad.title" class="h-32 w-full object-cover" />
+    <div class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+      <div>
+        <p class="font-medium">{{ ad.title }}</p>
+        <p class="text-xs text-zinc-500">Patrocinado por {{ ad.advertiserName }}</p>
+      </div>
+      <span
+        v-if="ad.ctaText"
+        class="shrink-0 rounded-lg bg-zinc-900 px-3 py-1 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
+      >
+        {{ ad.ctaText }}
+      </span>
+    </div>
+  </a>
+</template>
+```
+
+> **Google AdSense:** só injete o `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=...">` no client quando `adConfig.showAds === true && adConfig.adsenseClientId`.
+
+---
+
+## 6. Faturamento e Assinaturas — Mercado Pago (`/billing`)
+
+O backend suporta **modo Sandbox** (para testar todo o fluxo sem chaves reais) e **modo Produção** (Checkout Preferences do Mercado Pago + webhook HMAC-SHA256 idempotente).
+
+### Endpoints
+
+| Método | Rota | Acesso | Rate Limit | Descrição |
+|---|---|---|---|---|
+| `POST` | `/billing/checkout` | JWT | `20 / 60s` | Body: `{ planId: 'basic' \| 'pro' }` → `201` `CheckoutResponse` |
+| `GET` | `/billing/subscription` | JWT | Global | `{ current: Subscription \| null, history: Subscription[] }` |
+| `POST` | `/billing/subscription/cancel` | JWT | Global | Body: `{ immediate?: boolean }` → `200` `Subscription` |
+| `POST` | `/billing/sandbox/confirm/:subscriptionId` | JWT | Global | Confirma pagamento sandbox (**bloqueado em produção com `403`**) |
+| `POST` | `/billing/webhooks/mercadopago` | Público (gateway) | `60 / 60s` | Webhook idempotente chamado pelo Mercado Pago |
+| `GET` | `/billing/admin/subscriptions` | Admin | Global | Lista paginada (`status?`) |
+
+### Tipos TypeScript
+```ts
+export type SubscriptionStatus =
+  | 'pending'
+  | 'active'
+  | 'past_due'
+  | 'cancelled'
+  | 'expired';
+
+export interface CheckoutResponse {
+  subscriptionId: string;
+  planId: 'basic' | 'pro';
+  amountCents: number; // 1990 ou 3990
+  currency: 'BRL';
+  provider: 'mercadopago';
+  status: SubscriptionStatus;
+  isSandbox: boolean;
+  checkoutUrl: string;
+  externalReference: string;
+}
+
+export interface Subscription {
+  id: string;
+  userId: string;
+  planId: string;
+  provider: 'mercadopago';
+  externalReference: string;
+  externalSubscriptionId: string | null;
+  externalPaymentId: string | null;
+  checkoutUrl: string | null;
+  status: SubscriptionStatus;
+  amountCents: number;
+  currency: string;
+  isSandbox: boolean;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MySubscriptionResponse {
+  current: Subscription | null;
+  history: Subscription[];
+}
+```
+
+### Fluxo de Checkout no Nuxt (Sandbox vs Produção)
+1. Usuário clica em **Assinar Basic / Pro** → chame `POST /billing/checkout` com `{ planId }`.
+2. **Se `isSandbox === false` (produção):** redirecione `window.location.href = res.checkoutUrl` (Checkout Mercado Pago).
+   - Crie as rotas de retorno no Nuxt:
+     - `/billing/success` (recarrega `/auth/me`, `/plans/my-plan`, `/ads/config` e `/billing/subscription`)
+     - `/billing/failure` (mostra opção de tentar novamente)
+     - `/billing/pending` (exibe status *"Aguardando confirmação do pagamento / Pix"*)
+3. **Se `isSandbox === true` (dev/local):** redirecione para `/billing/checkout` (lendo `ref` e `plan` na query) ou mostre um modal **"Simular pagamento aprovado (Sandbox)"** que chama:
+   ```ts
+   POST /billing/sandbox/confirm/${res.subscriptionId}
+   ```
+4. **Sincronização obrigatória após confirmar pagamento ou cancelar imediatamente (`immediate: true`):**
+   - `GET /auth/me` (atualiza `user.plan`)
+   - `GET /plans/my-plan` (atualiza limites e `features`)
+   - `GET /ads/config` com `force = true` (desliga/liga anúncios imediatamente!)
+
+### Exemplo de Composable: `app/composables/useBilling.ts`
+```ts
+import type { CheckoutResponse, MySubscriptionResponse, Subscription } from '~/types/billing';
+
+export function useBilling() {
+  const { apiFetch } = useApi();
+  const { loadAdConfig } = useAds();
+
+  async function syncEntitlements() {
+    await Promise.all([
+      apiFetch('/auth/me'),
+      apiFetch('/plans/my-plan'),
+      loadAdConfig(true),
+    ]);
+  }
+
+  async function startCheckout(planId: 'basic' | 'pro'): Promise<CheckoutResponse> {
+    return apiFetch<CheckoutResponse>('/billing/checkout', {
+      method: 'POST',
+      body: { planId },
+    });
+  }
+
+  async function confirmSandbox(subscriptionId: string): Promise<Subscription> {
+    const sub = await apiFetch<Subscription>(
+      `/billing/sandbox/confirm/${subscriptionId}`,
+      { method: 'POST' },
+    );
+    await syncEntitlements();
+    return sub;
+  }
+
+  async function getMySubscription(): Promise<MySubscriptionResponse> {
+    return apiFetch<MySubscriptionResponse>('/billing/subscription');
+  }
+
+  async function cancelSubscription(immediate = false): Promise<Subscription> {
+    const sub = await apiFetch<Subscription>('/billing/subscription/cancel', {
+      method: 'POST',
+      body: { immediate },
+    });
+    if (immediate) {
+      await syncEntitlements();
+    }
+    return sub;
+  }
+
+  return {
+    startCheckout,
+    confirmSandbox,
+    getMySubscription,
+    cancelSubscription,
+    syncEntitlements,
+  };
+}
+```
+
+---
+
+## 7. Demais Módulos da API
+
+### 7.1 Torneios (`/tournaments`)
+| Método | Rota | Acesso | Observação |
+|---|---|---|---|
+| `GET` | `/tournaments` | Público | Paginado; filtros: `gameId`, `format`, `status`, `search`, `sortBy`, `sortOrder` |
+| `GET` | `/tournaments/:id` | Público | `Tournament` completo com `game`, `participants`, `matches` e `sponsors` |
+| `GET` | `/tournaments/:id/standings` | Público | Array `StandingEntry[]` ordenado por pontos, vitórias, saldo, pró e nome |
+| `POST` | `/tournaments` | JWT | `knockout` exige `features.knockoutMode`; `sponsors` exige `features.customSponsors` (`pro`/`enterprise`) |
+| `PATCH` | `/tournaments/:id` | Dono ou Admin | Permite editar `sponsors`, `status`, `maxParticipants`, datas etc. |
+| `DELETE` | `/tournaments/:id` | Dono ou Admin | Remove campeonato |
+| `POST` | `/tournaments/:id/participants` | JWT | `{ name, userId?, seed? }` |
+| `DELETE` | `/tournaments/:id/participants/:participantId` | Dono ou Admin | Apenas antes de iniciar |
+| `POST` | `/tournaments/:id/start` | Dono ou Admin | Gera tabela `league` ou rodada 1 `knockout` (com bye automático se ímpar) |
+| `POST` | `/tournaments/:id/matches/:matchId/result` | Dono ou Admin | `{ scoreA, scoreB }` — exige `status === 'in_progress'` e **retorna o `Tournament` completo atualizado** |
+
+```ts
+export interface TournamentSponsor {
+  name: string;        // obrig., max 80
+  logoUrl?: string;    // http(s) URL, max 500
+  websiteUrl?: string; // http(s) URL, max 500
+}
+// Máximo de 5 patrocinadores por campeonato (planos Pro e Enterprise)
+```
+> **Dica de UI:** em `knockout` com número ímpar de inscritos, um confronto com `participantBId === null` é um **BYE automático** (`status: 'finished'`, `winnerId: participantAId`).
+
+### 7.2 Catálogo de Jogos (`/games`)
+| Método | Rota | Acesso | Filtros / Notas |
+|---|---|---|---|
+| `GET` | `/games` | Público | `category`, `scoringType`, `search`, `sortBy`, `sortOrder`, `page`, `limit` |
+| `GET` | `/games/:id` | Público | Detalhes e regras (`minPlayers`, `maxPlayers`, `minTeams`, `maxTeams`, `allowDraw`, `rules`) |
+| `POST` | `/games` | JWT | Cria novo jogo no catálogo |
+| `PATCH` | `/games/:id` | Criador ou Admin | Atualiza jogo |
+| `DELETE` | `/games/:id` | Criador ou Admin | Remove jogo |
+
+### 7.3 Biblioteca Pessoal (`/library`) — isolada por `userId`
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/library` | JWT | Filtros: `status` (`wishlist\|backlog\|playing\|completed\|dropped`), `isFavorite`, `platform`, `search`, `sortBy`, `sortOrder`, `page`, `limit` |
+| `POST` | `/library` | JWT | Adiciona jogo do catálogo (`gameId`, `status?`, `platform?`, `personalRating?`, `playtimeMinutes?`, `progressPercent?`, `isFavorite?`, `notes?`) |
+| `GET` | `/library/:id` | JWT | Detalha item do próprio usuário |
+| `PATCH` | `/library/:id` | JWT | Atualiza progresso, nota, favorito, status ou notas |
+| `DELETE` | `/library/:id` | JWT | Remove item da biblioteca |
+
+### 7.4 Partidas (`/matches`)
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/matches` | JWT | Filtros: `gameId`, `status`, `mine`, `sortBy`, `sortOrder`, `page`, `limit` |
+| `POST` | `/matches` | JWT | `{ gameId, teamFormationMode: 'manual'\|'random', teamCount, players: string[] }` |
+| `GET` | `/matches/:id` | JWT | Detalhes completos com times e placares |
+| `PATCH` | `/matches/:id` | Dono ou Admin | Atualiza status |
+| `DELETE` | `/matches/:id` | Dono ou Admin | Remove partida |
+| `POST` | `/matches/:id/teams` | Dono ou Admin | `{ teams: [{ name, players: string[] }] }` |
+| `POST` | `/matches/:id/teams/random` | Dono ou Admin | `{ seed? }` (determinístico quando `seed` é informado) |
+| `POST` | `/matches/:id/result` | Dono ou Admin | `{ scores: [{ teamId, score }] }` |
+
+### 7.5 Estatísticas (`/statistics`)
+| Método | Rota | Acesso | Uso no Nuxt |
+|---|---|---|---|
+| `GET` | `/statistics/me` | JWT | Resumo de biblioteca, partidas, torneios e uso mensal do plano |
+| `GET` | `/statistics/me/advanced` | JWT (`advancedStats`) | Detalhamento por categoria e por jogo (bom gatilho de upgrade **Pro** com blur/cadeado no plano `free`) |
+
+---
+
+## 8. Checklist de Integração & Teste no Nuxt
+
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as 11 migrações aplicadas.
+2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
+3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
+4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
+5. **Anúncios (`adFree`):** criar `useAds()` + `AdBanner.vue` consumindo `GET /ads/config` e `GET /ads/serve` (e rastreando impressão/clique).
+6. **Faturamento (Sandbox):** criar tela de planos chamando `POST /billing/checkout` (`basic`/`pro`) + botão sandbox `POST /billing/sandbox/confirm/:subscriptionId`, chamando `syncEntitlements()` em seguida e validando que `GET /ads/config` muda de `showAds: true` para `showAds: false`.
+7. **Patrocinadores (Pro):** exibir o campo `sponsors` (máx. 5) na criação/edição de torneios apenas quando `plan.features.customSponsors === true`.
+8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
+9. **Esqueci a senha:** exibir aviso *"em breve"* em `/forgot-password` enquanto o backend não possui SMTP/Resend.
+10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.

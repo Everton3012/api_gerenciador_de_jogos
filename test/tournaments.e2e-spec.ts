@@ -77,11 +77,17 @@ describe('Tournaments API (E2E)', () => {
     expect(startRes.body.matches).toHaveLength(1);
 
     const matchId = startRes.body.matches[0].id;
-    await request(app.getHttpServer())
+    const resultRes = await request(app.getHttpServer())
       .post(`/tournaments/${tournamentId}/matches/${matchId}/result`)
       .set('Authorization', `Bearer ${authToken}`)
       .send({ scoreA: 3, scoreB: 1 })
       .expect(200);
+
+    expect(resultRes.body.id).toBe(tournamentId);
+    const updatedMatch = resultRes.body.matches.find(
+      (m: { id: string; status: string }) => m.id === matchId,
+    );
+    expect(updatedMatch?.status).toBe('finished');
 
     const standingsRes = await request(app.getHttpServer())
       .get(`/tournaments/${tournamentId}/standings`)

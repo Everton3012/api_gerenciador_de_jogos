@@ -20,6 +20,8 @@ import { LibraryModule } from './library/library.module';
 import { MatchesModule } from './matches/matches.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
 import { StatisticsModule } from './statistics/statistics.module';
+import { AdsModule } from './ads/ads.module';
+import { BillingModule } from './billing/billing.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { CACHE_TTL_MS } from './common/constants/cache.constants';
@@ -29,6 +31,7 @@ import { validateEnv } from './config/env.validation';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env',
       validate: validateEnv,
     }),
     I18nConfigModule,
@@ -58,6 +61,8 @@ import { validateEnv } from './config/env.validation';
     MatchesModule,
     TournamentsModule,
     StatisticsModule,
+    AdsModule,
+    BillingModule,
   ],
   controllers: [AppController],
   providers: [

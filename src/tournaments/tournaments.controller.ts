@@ -171,7 +171,10 @@ export class TournamentsController {
   @ApiOperation({
     summary: 'Registrar placar de confronto do campeonato (dono ou Admin)',
   })
-  @ApiResponse({ status: 200, description: 'Resultado registrado' })
+  @ApiResponse({
+    status: 200,
+    description: 'Resultado registrado e campeonato atualizado',
+  })
   recordMatchResult(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('matchId', ParseUUIDPipe) matchId: string,

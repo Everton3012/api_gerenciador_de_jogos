@@ -67,6 +67,13 @@ export class Tournament {
   @Column({ type: 'timestamp', nullable: true })
   endDate: Date | null;
 
+  @Column({ type: 'jsonb', nullable: true })
+  sponsors: Array<{
+    name: string;
+    logoUrl?: string;
+    websiteUrl?: string;
+  }> | null;
+
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'createdById' })
   createdBy: User;

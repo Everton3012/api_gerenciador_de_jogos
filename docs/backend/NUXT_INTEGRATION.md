@@ -4,20 +4,23 @@ Este documento descreve como integrar um aplicativo **Nuxt (3/4)** ao backend Ne
 
 ## 1. Portas, Variáveis e CORS em Desenvolvimento
 
-Como Nuxt e NestJS usam porta `3000` por padrão, evite colisão usando:
-- **Backend NestJS:** `PORT=3001` (ou `3000` se Nuxt rodar em `3001`)
+Como Nuxt e NestJS usam porta `3000` por padrão, no setup atual:
+- **Backend NestJS:** `PORT=3000`
+- **Frontend Nuxt:** `devServer.port = 3001` (`http://localhost:3001`)
 - **`.env` do backend:**
   ```env
-  PORT=3001
-  FRONTEND_URL=http://localhost:3000
-  CORS_ORIGIN=http://localhost:3000,http://localhost:3001,http://localhost:5173
+  PORT=3000
+  FRONTEND_URL=http://localhost:3001
+  CORS_ORIGIN=http://localhost:3001,http://localhost:3000,http://localhost:5173
+  BILLING_SANDBOX_MODE=true
   ```
+- Em desenvolvimento (`NODE_ENV !== 'production'`), `src/config/cors.config.ts` garante `localhost:3000`, `localhost:3001` e `localhost:5173` (e `127.0.0.1` equivalentes) mesmo que `CORS_ORIGIN` esteja restrito.
 - **`nuxt.config.ts`:**
   ```ts
   export default defineNuxtConfig({
     runtimeConfig: {
       public: {
-        apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL || 'http://localhost:3001',
+        apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL || 'http://localhost:3000',
       },
     },
   });

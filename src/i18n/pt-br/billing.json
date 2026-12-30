@@ -1,0 +1,7 @@
+{
+  "INVALID_PLAN_FOR_CHECKOUT": "Este plano não está disponível para checkout direto",
+  "NO_ACTIVE_SUBSCRIPTION": "Você não possui uma assinatura ativa no momento",
+  "SUBSCRIPTION_NOT_FOUND": "Assinatura {id} não encontrada",
+  "SANDBOX_DISABLED_IN_PRODUCTION": "A confirmação sandbox está desabilitada em produção",
+  "NOT_A_SANDBOX_SUBSCRIPTION": "Esta assinatura não é do tipo sandbox"
+}

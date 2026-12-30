@@ -734,6 +734,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ads/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configuração de anúncios para o frontend (AdSense + diretos conforme plano adFree) */
+        get: operations["AdsController_getConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/serve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entregar campanhas ativas para um slot (retorna vazio se usuário for adFree) */
+        get: operations["AdsController_serve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/{id}/impression": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registrar impressão de campanha ativa */
+        post: operations["AdsController_trackImpression"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/{id}/click": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registrar clique em campanha ativa */
+        post: operations["AdsController_trackClick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar campanhas de anúncio (Admin) */
+        get: operations["AdsController_findAll"];
+        put?: never;
+        /** Criar campanha de anúncio (Admin) */
+        post: operations["AdsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalhar campanha de anúncio (Admin) */
+        get: operations["AdsController_findOne"];
+        put?: never;
+        post?: never;
+        /** Remover campanha de anúncio (Admin) */
+        delete: operations["AdsController_remove"];
+        options?: never;
+        head?: never;
+        /** Atualizar campanha de anúncio (Admin) */
+        patch: operations["AdsController_update"];
+        trace?: never;
+    };
+    "/ads/{id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Métricas da campanha: impressões, cliques e CTR (Admin) */
+        get: operations["AdsController_getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Iniciar checkout de assinatura mensal (Mercado Pago / modo sandbox) */
+        post: operations["BillingController_createCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultar assinatura atual e histórico do usuário autenticado */
+        get: operations["BillingController_getMySubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancelar assinatura ativa (no fim do período ou imediatamente) */
+        post: operations["BillingController_cancelMySubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/sandbox/confirm/{subscriptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar pagamento sandbox (desabilitado em produção) para testar upgrade e adFree */
+        post: operations["BillingController_confirmSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/webhooks/mercadopago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Webhook idempotente do Mercado Pago (com validação HMAC em produção) */
+        post: operations["BillingController_handleMercadoPagoWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/admin/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar todas as assinaturas (Admin) */
+        get: operations["BillingController_findAllAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1104,6 +1328,14 @@ export interface components {
             /** @description Placar final de todas as equipes da partida */
             scores: components["schemas"]["TeamScoreDto"][];
         };
+        TournamentSponsorDto: {
+            /** @example Loja Gamer XYZ */
+            name: string;
+            /** @example https://exemplo.com/logo.png */
+            logoUrl?: string;
+            /** @example https://exemplo.com */
+            websiteUrl?: string;
+        };
         CreateTournamentDto: {
             /** @example Copa Society Verão 2027 */
             name: string;
@@ -1143,6 +1375,8 @@ export interface components {
             startDate?: string;
             /** @example 2027-01-20T22:00:00.000Z */
             endDate?: string;
+            /** @description Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise) */
+            sponsors?: components["schemas"]["TournamentSponsorDto"][];
         };
         UpdateTournamentDto: {
             /** @example Copa Society Verão 2027 - Edição Especial */
@@ -1153,6 +1387,8 @@ export interface components {
             maxParticipants?: number;
             startDate?: string;
             endDate?: string;
+            /** @description Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise) */
+            sponsors?: components["schemas"]["TournamentSponsorDto"][];
         };
         AddParticipantDto: {
             /**
@@ -1176,6 +1412,87 @@ export interface components {
             scoreA: number;
             /** @example 1 */
             scoreB: number;
+        };
+        CreateAdCampaignDto: {
+            /** @example Promoção Headset Pro Gamer */
+            title: string;
+            /** @example Loja Gamer XYZ */
+            advertiserName: string;
+            /**
+             * @example home_banner
+             * @enum {string}
+             */
+            slot: "home_banner" | "tournament_header" | "tournament_sidebar" | "library_banner" | "match_card";
+            /** @enum {string} */
+            targetCategory?: "sport" | "esport" | "board" | "card" | "other";
+            /** @example https://cdn.exemplo.com/banners/headset.jpg */
+            imageUrl: string;
+            /** @example https://lojagamer.exemplo.com/promo */
+            targetUrl: string;
+            /** @example Aproveitar oferta */
+            ctaText?: string;
+            /**
+             * @default draft
+             * @enum {string}
+             */
+            status: "draft" | "active" | "paused" | "ended";
+            /**
+             * @default 1
+             * @example 10
+             */
+            priority: number;
+            /** @example 2027-01-01T00:00:00.000Z */
+            startsAt?: string;
+            /** @example 2027-02-01T00:00:00.000Z */
+            endsAt?: string;
+        };
+        UpdateAdCampaignDto: {
+            /** @example Promoção Headset Pro Gamer */
+            title?: string;
+            /** @example Loja Gamer XYZ */
+            advertiserName?: string;
+            /**
+             * @example home_banner
+             * @enum {string}
+             */
+            slot?: "home_banner" | "tournament_header" | "tournament_sidebar" | "library_banner" | "match_card";
+            /** @enum {string} */
+            targetCategory?: "sport" | "esport" | "board" | "card" | "other";
+            /** @example https://cdn.exemplo.com/banners/headset.jpg */
+            imageUrl?: string;
+            /** @example https://lojagamer.exemplo.com/promo */
+            targetUrl?: string;
+            /** @example Aproveitar oferta */
+            ctaText?: string;
+            /**
+             * @default draft
+             * @enum {string}
+             */
+            status: "draft" | "active" | "paused" | "ended";
+            /**
+             * @default 1
+             * @example 10
+             */
+            priority: number;
+            /** @example 2027-01-01T00:00:00.000Z */
+            startsAt?: string;
+            /** @example 2027-02-01T00:00:00.000Z */
+            endsAt?: string;
+        };
+        CreateCheckoutDto: {
+            /**
+             * @description Plano pago para assinatura mensal via Mercado Pago
+             * @example pro
+             * @enum {string}
+             */
+            planId: "basic" | "pro";
+        };
+        CancelSubscriptionDto: {
+            /**
+             * @description Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual
+             * @default false
+             */
+            immediate: boolean;
         };
     };
     responses: never;
@@ -2887,7 +3204,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Resultado registrado */
+            /** @description Resultado registrado e campeonato atualizado */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2932,6 +3249,335 @@ export interface operations {
             };
             /** @description Feature advancedStats não disponível no plano atual */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_getConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuração de exibição */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_serve: {
+        parameters: {
+            query: {
+                slot: "home_banner" | "tournament_header" | "tournament_sidebar" | "library_banner" | "match_card";
+                category?: "sport" | "esport" | "board" | "card" | "other";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Campanhas elegíveis para o slot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_trackImpression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Impressão contabilizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_trackClick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clique contabilizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_findAll: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+                slot?: "home_banner" | "tournament_header" | "tournament_sidebar" | "library_banner" | "match_card";
+                status?: "draft" | "active" | "paused" | "ended";
+                targetCategory?: "sport" | "esport" | "board" | "card" | "other";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdCampaignDto"];
+            };
+        };
+        responses: {
+            /** @description Campanha criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdCampaignDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdsController_getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_createCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCheckoutDto"];
+            };
+        };
+        responses: {
+            /** @description Sessão de checkout criada com URL de pagamento */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_getMySubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_cancelMySubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelSubscriptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_confirmSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_handleMercadoPagoWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-signature": string;
+                "x-request-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_findAllAdmin: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+                status?: "pending" | "active" | "past_due" | "cancelled" | "expired";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,6 +6,7 @@
   "TOURNAMENT_FULL": "O campeonato atingiu o limite máximo de participantes",
   "NOT_ENOUGH_PARTICIPANTS": "São necessários pelo menos 2 participantes para iniciar o campeonato",
   "CANNOT_START_TOURNAMENT": "O campeonato não pode ser iniciado no status atual",
+  "TOURNAMENT_NOT_IN_PROGRESS": "O campeonato precisa estar em andamento para registrar placares",
   "CANNOT_MODIFY_PARTICIPANTS": "Não é possível alterar participantes após o início do campeonato",
   "MATCH_NOT_FOUND": "Confronto {id} não encontrado neste campeonato",
   "MATCH_ALREADY_FINISHED": "Este confronto já foi finalizado",

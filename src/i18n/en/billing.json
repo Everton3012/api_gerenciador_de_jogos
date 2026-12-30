@@ -1,0 +1,7 @@
+{
+  "INVALID_PLAN_FOR_CHECKOUT": "This plan is not available for direct checkout",
+  "NO_ACTIVE_SUBSCRIPTION": "You do not have an active subscription",
+  "SUBSCRIPTION_NOT_FOUND": "Subscription {id} not found",
+  "SANDBOX_DISABLED_IN_PRODUCTION": "Sandbox confirmation is disabled in production",
+  "NOT_A_SANDBOX_SUBSCRIPTION": "This subscription is not a sandbox subscription"
+}

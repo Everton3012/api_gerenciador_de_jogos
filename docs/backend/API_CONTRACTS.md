@@ -72,3 +72,23 @@ npm run contracts:generate
 ### Statistics (`/statistics`)
 - `GET /statistics/me` *(JWT — resumo de biblioteca, partidas, torneios e uso do plano)*
 - `GET /statistics/me/advanced` *(JWT + feature `advancedStats` — detalhamento por categoria e por jogo)*
+
+### Ads (`/ads`)
+- `GET /ads/config` *(Público ou JWT opcional — retorna `{ showAds, adFree, adsenseClientId, provider }`)*
+- `GET /ads/serve` (`slot`, `category?`, `limit?`) *(Público ou JWT opcional — retorna `{ showAds: false, items: [] }` para usuários `adFree`)*
+- `POST /ads/:id/impression` *(60 req/min)*, `POST /ads/:id/click` *(30 req/min)* — Tracking atômico de campanhas ativas
+- `POST /ads`, `GET /ads`, `GET /ads/:id`, `GET /ads/:id/metrics`, `PATCH /ads/:id`, `DELETE /ads/:id` *(Admin)*
+
+### Billing (`/billing`)
+- `POST /billing/checkout` (`{ planId: 'basic' | 'pro' }`) *(JWT — cria sessão Mercado Pago ou sandbox)*
+- `GET /billing/subscription` *(JWT — assinatura atual + histórico)*
+- `POST /billing/subscription/cancel` (`{ immediate?: boolean }`) *(JWT)*
+- `POST /billing/sandbox/confirm/:subscriptionId` *(JWT — somente fora de produção)*
+- `POST /billing/webhooks/mercadopago` *(Público, 60 req/min, idempotente + HMAC-SHA256 em produção)*
+- `GET /billing/admin/subscriptions` *(Admin — paginado)*
+
+> **Observações:**
+> - `POST /tournaments/:id/matches/:matchId/result` exige `status === 'in_progress'` e retorna o objeto **`Tournament` completo** atualizado.
+> - `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors?: [{ name, logoUrl?, websiteUrl? }]` (exige feature `customSponsors` nos planos `pro`/`enterprise`).
+> - `GET /plans/my-plan` inclui `showAds: boolean` derivado de `!features.adFree`.
+> - `POST /auth/forgot-password` ainda não está implementado (requer infraestrutura de e-mail transacional).

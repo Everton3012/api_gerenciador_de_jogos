@@ -109,6 +109,14 @@ export class TournamentsService {
       );
     }
 
+    if (dto.sponsors && dto.sponsors.length > 0) {
+      await this.plansService.validateFeatureAccess(
+        currentUser.id,
+        'customSponsors',
+        lang,
+      );
+    }
+
     const tournament = this.tournamentsRepository.create({
       name: dto.name.trim(),
       description: dto.description?.trim() ?? null,
@@ -121,6 +129,7 @@ export class TournamentsService {
       pointsForLoss: dto.pointsForLoss ?? 0,
       startDate: dto.startDate ? new Date(dto.startDate) : null,
       endDate: dto.endDate ? new Date(dto.endDate) : null,
+      sponsors: dto.sponsors ?? null,
       createdById: currentUser.id,
     });
 
@@ -241,6 +250,14 @@ export class TournamentsService {
       }
     }
 
+    if (dto.sponsors && dto.sponsors.length > 0) {
+      await this.plansService.validateFeatureAccess(
+        currentUser.id,
+        'customSponsors',
+        lang,
+      );
+    }
+
     const updated = this.tournamentsRepository.create({
       ...tournament,
       name: dto.name !== undefined ? dto.name.trim() : tournament.name,
@@ -256,6 +273,7 @@ export class TournamentsService {
           : tournament.startDate,
       endDate:
         dto.endDate !== undefined ? new Date(dto.endDate) : tournament.endDate,
+      sponsors: dto.sponsors !== undefined ? dto.sponsors : tournament.sponsors,
     });
 
     await this.tournamentsRepository.save(updated);
@@ -444,7 +462,11 @@ export class TournamentsService {
       await manager.save(TournamentMatch, entitiesToSave);
 
       tournament.status = TournamentStatus.IN_PROGRESS;
-      await manager.save(Tournament, tournament);
+      await manager.update(
+        Tournament,
+        { id: tournamentId },
+        { status: TournamentStatus.IN_PROGRESS },
+      );
     });
 
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
@@ -457,8 +479,8 @@ export class TournamentsService {
     dto: RecordTournamentMatchResultDto,
     currentUser: User,
     lang?: string,
-  ): Promise<TournamentMatch> {
-    const updatedMatch = await this.dataSource.transaction(async (manager) => {
+  ): Promise<Tournament> {
+    await this.dataSource.transaction(async (manager) => {
       const tournament = await manager.findOne(Tournament, {
         where: { id: tournamentId },
         relations: ['game', 'participants', 'matches'],
@@ -474,6 +496,14 @@ export class TournamentsService {
       }
 
       this.assertOwnerOrAdmin(tournament, currentUser, lang);
+
+      if (tournament.status !== TournamentStatus.IN_PROGRESS) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.TOURNAMENT_NOT_IN_PROGRESS', {
+            lang,
+          }),
+        );
+      }
 
       const match = (tournament.matches ?? []).find((m) => m.id === matchId);
       if (!match) {
@@ -529,7 +559,11 @@ export class TournamentsService {
         );
         if (allFinished) {
           tournament.status = TournamentStatus.FINISHED;
-          await manager.save(Tournament, tournament);
+          await manager.update(
+            Tournament,
+            { id: tournamentId },
+            { status: TournamentStatus.FINISHED },
+          );
         }
       } else {
         const roundMatches = allMatches
@@ -546,7 +580,11 @@ export class TournamentsService {
 
           if (winnerIds.length <= 1) {
             tournament.status = TournamentStatus.FINISHED;
-            await manager.save(Tournament, tournament);
+            await manager.update(
+              Tournament,
+              { id: tournamentId },
+              { status: TournamentStatus.FINISHED },
+            );
           } else {
             const participantsById = new Map(
               (tournament.participants ?? []).map((p) => [p.id, p]),
@@ -572,7 +610,7 @@ export class TournamentsService {
     });
 
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
-    return updatedMatch;
+    return this.findOne(tournamentId, lang);
   }
 
   async getStandings(

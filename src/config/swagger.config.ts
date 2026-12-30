@@ -22,6 +22,14 @@ export function buildSwaggerConfig() {
       'Campeonatos (pontos corridos e mata-mata), inscrições e classificação',
     )
     .addTag('statistics', 'Estatísticas pessoais e avançadas (SaaS)')
+    .addTag(
+      'ads',
+      'Anúncios diretos, configuração AdSense (adFree) e métricas de campanha',
+    )
+    .addTag(
+      'billing',
+      'Assinaturas SaaS, checkout Mercado Pago (sandbox/produção) e webhooks idempotentes',
+    )
     .addBearerAuth({
       type: 'http',
       scheme: 'bearer',

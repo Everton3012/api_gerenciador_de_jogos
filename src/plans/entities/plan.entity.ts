@@ -29,6 +29,8 @@ export class Plan {
     knockoutMode: boolean;
     teamManagement: boolean;
     prioritySupport: boolean;
+    adFree?: boolean;
+    customSponsors?: boolean;
   };
 
   @Column({ type: 'boolean', default: false })

@@ -387,7 +387,7 @@ finished       → (terminal)
 | `POST` | `/tournaments/:id/participants` | Autenticado | Inscreve participante (dono/Admin pode informar `userId`/`seed`; usuário comum se auto-inscreve) |
 | `DELETE` | `/tournaments/:id/participants/:participantId` | Dono ou Admin | Remove participante antes do início |
 | `POST` | `/tournaments/:id/start` | Dono ou Admin | Inicia campeonato e gera confrontos |
-| `POST` | `/tournaments/:id/matches/:matchId/result` | Dono ou Admin | Registra placar do confronto |
+| `POST` | `/tournaments/:id/matches/:matchId/result` | Dono ou Admin | Registra placar e retorna o `Tournament` completo atualizado |
 
 ### Fluxo completo de um campeonato
 
@@ -430,8 +430,10 @@ Requer `status === "registration_open"` e pelo menos **2 participantes**.
   "scoreB": 1
 }
 ```
+- Exige que o campeonato esteja com `status: "in_progress"` (`400` caso contrário) e retorna o objeto **`Tournament` completo** atualizado (com `matches` e `participants`).
 - Em `knockout`: empates são proibidos (`400`). Quando todos os confrontos da rodada finalizam, a API **gera automaticamente a próxima rodada** — e quando resta 1 vencedor, encerra o campeonato (`status: "finished"`).
 - Em `league`: empates respeitam `game.allowDraw`. Quando o último confronto finaliza, o campeonato passa para `status: "finished"`.
+- **Patrocinadores:** `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors?: [{ name, logoUrl?, websiteUrl? }]` (até 5 itens; exige plano `pro` ou `enterprise`).
 
 #### 5. Classificação — `GET /tournaments/:id/standings`
 ```json
@@ -684,4 +686,6 @@ export interface StandingEntry {
 - **Feature gating:** carregue `GET /plans/my-plan` após o login para desabilitar visualmente a opção `knockout` quando `features.knockoutMode === false` e exibir o consumo mensal (`usage.matchesThisMonth / features.maxMatchesPerMonth`).
 - **Formulário dinâmico de partida:** ao selecionar o jogo em `GET /games`, use `minPlayers`, `maxPlayers`, `minTeams`, `maxTeams` e `allowDraw` para validar o formulário antes do submit.
 - **Confrontos com `participantBId === null`:** em campeonatos `knockout` com número ímpar de inscritos, isso representa um **bye automático** (exiba como *"Avança direto (BYE)"* na chave).
-- **Pagamentos/upgrade:** o módulo `payments` ainda não foi implementado; hoje a troca de plano é feita por um usuário `admin` via `PATCH /users/:id/plan`.
+- **Anúncios (`adFree`):** consulte `GET /ads/config` (ou `showAds` em `GET /plans/my-plan`). Usuários no plano `free` recebem `showAds: true`; assinantes `basic`/`pro`/`enterprise` recebem `showAds: false` (`adFree: true`) e não devem renderizar AdSense nem banners diretos (`GET /ads/serve`).
+- **Pagamentos/upgrade (Mercado Pago):** use `POST /billing/checkout` (`{ planId: 'basic' | 'pro' }`). Em desenvolvimento/sandbox (`BILLING_SANDBOX_MODE=true`), confirme o pagamento via `POST /billing/sandbox/confirm/:subscriptionId` para promover o usuário e remover anúncios imediatamente. Consulte `GET /billing/subscription` e cancele via `POST /billing/subscription/cancel`.
+- **Recuperação de senha:** `POST /auth/forgot-password` ainda não está implementado no backend (depende de provedor SMTP/Resend).

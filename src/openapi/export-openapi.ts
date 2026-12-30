@@ -23,6 +23,10 @@ import { TournamentsController } from '../tournaments/tournaments.controller';
 import { TournamentsService } from '../tournaments/tournaments.service';
 import { StatisticsController } from '../statistics/statistics.controller';
 import { StatisticsService } from '../statistics/statistics.service';
+import { AdsController } from '../ads/ads.controller';
+import { AdsService } from '../ads/ads.service';
+import { BillingController } from '../billing/billing.controller';
+import { BillingService } from '../billing/billing.service';
 import { buildSwaggerConfig } from '../config/swagger.config';
 
 const noop = () => ({});
@@ -38,6 +42,8 @@ const noop = () => ({});
     MatchesController,
     TournamentsController,
     StatisticsController,
+    AdsController,
+    BillingController,
   ],
   providers: [
     { provide: AppService, useValue: noop },
@@ -49,6 +55,8 @@ const noop = () => ({});
     { provide: MatchesService, useValue: noop },
     { provide: TournamentsService, useValue: noop },
     { provide: StatisticsService, useValue: noop },
+    { provide: AdsService, useValue: noop },
+    { provide: BillingService, useValue: noop },
     { provide: ConfigService, useValue: { get: () => undefined } },
     { provide: I18nService, useValue: { translate: (k: string) => k } },
   ],

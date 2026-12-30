@@ -1,0 +1,4 @@
+{
+  "CAMPAIGN_NOT_FOUND": "Campaña publicitaria {id} no encontrada o inactiva",
+  "INVALID_DATE_WINDOW": "La fecha de finalización debe ser posterior a la fecha de inicio"
+}

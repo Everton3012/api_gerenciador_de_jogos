@@ -1,5 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -8,8 +11,10 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { TournamentStatus } from '../enums';
+import { TournamentSponsorDto } from './tournament-sponsor.dto';
 
 export class UpdateTournamentDto {
   @ApiPropertyOptional({ example: 'Copa Society Verão 2027 - Edição Especial' })
@@ -45,4 +50,16 @@ export class UpdateTournamentDto {
   @IsOptional()
   @IsDateString()
   endDate?: string;
+
+  @ApiPropertyOptional({
+    type: [TournamentSponsorDto],
+    description:
+      'Patrocinadores exibidos na página do campeonato (requer plano Pro/Enterprise)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => TournamentSponsorDto)
+  sponsors?: TournamentSponsorDto[];
 }
