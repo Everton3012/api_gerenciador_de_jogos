@@ -13,25 +13,23 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
 | Build | `npm run build` | `0` | `dist/` compilado + i18n (`ads`, `billing`, `tournaments`, etc.) copiados |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **70 paths**, **37 schemas**, **14 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **81 paths**, **43 schemas**, **16 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
 
 ---
 
-## 2. Testes Unitários e de Segurança (`npm run test -- --coverage`)
+## 2. Testes Unitários e de Segurança (`--maxWorkers=2 --coverage`)
 
-- **Suítes:** `20 passed, 20 total` (incluindo `tickets`, `comments` e `notifications`)
-- **Testes:** `104 passed, 104 total`
+- **Suítes:** `22 passed, 22 total` (incluindo `collections`, `rankings`, `tickets`, `comments`, `notifications`)
+- **Testes:** `109 passed, 109 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `49.42%` |
-| Branches | `41.19%` |
-| Functions | `44.42%` |
-| Lines | `49.87%` |
-
-*(19/20 suítes passaram no run completo; `notifications.service.spec.ts` teve ajuste de `totalPages: 1` e foi re-validado isoladamente com `3/3` exit `0`.)*
+| Statements | `48.00%` |
+| Branches | `40.05%` |
+| Functions | `41.75%` |
+| Lines | `48.34%` |
 
 ---
 
@@ -41,11 +39,13 @@ Comando executado após `npm run build`:
 ```powershell
 npx typeorm migration:run -d dist/config/typeorm.config.js
 ```
-- **Resultado:** `Exit Code 0` — **13/13 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
-  - `1765600400000-AddPlanAdFreeAndAdsTable` (`adFree`/`customSponsors` em `plans.features`, `tournaments.sponsors`, tabela `ad_campaigns`)
-  - `1765600500000-CreateBillingTables` (`subscriptions`, `payment_webhook_events`)
-  - `1765600600000-AddInviteCodesAndTicketsTables` (`entryFeeCents`, `platformFeePercent`, `inviteCode`, `paymentStatus`, `ticket_batches`, `tickets`)
-  - `1765600700000-CreateCommentsAndNotificationsTables` (`comments`, `notifications`)
+- **Resultado:** `Exit Code 0` — **15/15 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
+  - `1765600400000-AddPlanAdFreeAndAdsTable`
+  - `1765600500000-CreateBillingTables`
+  - `1765600600000-AddInviteCodesAndTicketsTables`
+  - `1765600700000-CreateCommentsAndNotificationsTables`
+  - `1765600800000-CreatePlaySessionsAndCollectionsTables`
+  - `1765600900000-AddUserPublicProfileColumns`
 
 ---
 
@@ -99,6 +99,17 @@ Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `543
 | `POST /comments` (raiz + resposta) & `GET /comments` | `201` / `200` | `TOTAL=2` |
 | `GET /notifications` (organizador e comprador) | `200` | `unreadCount: 1` (org) e `2` (comprador) |
 | `POST /matches` | `201` | `inviteCode` (`MCH-B77802`) gerado |
+
+### Smoke Test Fase C & D (porta `3099` → `api_jogos_dev`)
+| Verificação | Status HTTP | Resultado |
+|---|---|---|
+| `PATCH /users/me` (`username`, `isProfilePublic: true`) | `200` | Perfil público habilitado |
+| `GET /users/public/:username` | `200` | `NO_EMAIL=true, NO_PASSWORD=true` |
+| `POST /auth/forgot-password` | `200` | `sandboxResetToken` gerado fora de produção |
+| `POST /auth/reset-password` (1ª vez / reuso) | `200` / `400` | Token one-time consumido e login com nova senha (`200`) |
+| `POST /library/:id/sessions` (`45m`) & `GET /sessions` | `201` / `200` | `playtimeMinutes: 45, COUNT=1` |
+| `POST /collections` + `/items` & `GET /collections/public` | `201` / `200` | `PUBLIC_TOTAL=1` |
+| `GET /rankings?limit=10` | `200` | Array ordenado retornado |
 
 ---
 

@@ -33,6 +33,8 @@ Este documento resume o estado completo do backend NestJS 12 após a execução 
 | `src/tickets/` | **Novo:** Lotes e venda de ingressos com reserva atômica de estoque, código único para QR Code (`TKT-...`), checkout Mercado Pago (sandbox/produção), check-in atômico (`409` em duplicidade) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`) |
 | `src/comments/` | **Novo:** Comentários e respostas (1 nível) em `tournament`, `game` e `match` com moderação e soft delete |
 | `src/notifications/` | **Novo:** Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados e comentários/respostas |
+| `src/collections/` | **Novo:** Coleções/listas personalizadas (privadas e públicas `/collections/public`) de jogos da comunidade |
+| `src/rankings/` | **Novo:** Ranking/leaderboard público (`/rankings`) cacheado por jogo e categoria |
 | `src/config/` | `env.validation.ts`, `cors.config.ts` (porta `3001` do Nuxt garantida em dev), `swagger.config.ts`, `typeorm.config.ts` |
 | `src/common/` | `cache.constants.ts`, `pagination-query.dto.ts`, `sort-order.enum.ts`, `RequestIdMiddleware`, `AllExceptionsFilter` |
 | `src/openapi/` | Exportador offline (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |

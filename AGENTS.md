@@ -7,11 +7,13 @@ Fonte canônica de regras, arquitetura e convenções da **API Gerenciador de Jo
 API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas, campeonatos e estatísticas multi-modalidades, construída com **NestJS 12**, **TypeScript 5.9**, **PostgreSQL**, **TypeORM 0.3**, **Express 5** e **OpenAPI/Swagger**.
 
 ### Módulos implementados
-- `src/auth/` — Autenticação local (JWT access/refresh com rotação e revogação), `@Throttle` reforçado, OAuth2 opcional (Google, Facebook, Discord via `passport-oauth2`) com código temporário de troca (one-time code), `RolesGuard`, `@Roles()` e `@CurrentUser()`.
-- `src/users/` — Gestão de usuários, perfil (`/users/me` com `UpdateProfileDto`), troca de senha, filtros/ordenação, paginação, soft delete e administração de planos/roles.
-- `src/plans/` — Catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), limites mensais, feature flags e cálculo real de uso (`matchesThisMonth` e `tournamentsThisMonth`).
+- `src/auth/` — Autenticação local (JWT access/refresh com rotação e revogação), recuperação de senha (`/auth/forgot-password`, `/auth/reset-password` com token SHA-256 one-time), `@Throttle` reforçado, OAuth2 opcional (Google, Facebook, Discord via `passport-oauth2`) com código temporário de troca (one-time code), `RolesGuard`, `@Roles()` e `@CurrentUser()`.
+- `src/users/` — Gestão de usuários, perfil (`/users/me` com `UpdateProfileDto` incluindo `username` e `isProfilePublic`), perfil público (`/users/public/:username` sem vazar dados privados), troca de senha, filtros/ordenação, paginação, soft delete e administração de planos/roles.
+- `src/plans/` — Catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), limites mensais, feature flags (`adFree`, `customSponsors`, etc.) e cálculo real de uso (`matchesThisMonth` e `tournamentsThisMonth`).
 - `src/games/` — Catálogo global de jogos e modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação, limites de jogadores/equipes, `allowDraw`, regras customizadas em `jsonb`, busca/filtros/ordenação e seed inicial.
-- `src/library/` — Biblioteca pessoal do usuário (`user_games`), separando dados pessoais (`wishlist`, `backlog`, `playing`, `completed`, `dropped`, `platform`, `personalRating`, `playtimeMinutes`, `progressPercent`, `isFavorite`, `notes`) do catálogo global `games`, com isolamento estrito por `userId`.
+- `src/library/` — Biblioteca pessoal do usuário (`user_games`) + histórico de sessões (`/library/:id/sessions` somando/revertendo `playtimeMinutes` em transação), com isolamento estrito por `userId`.
+- `src/collections/` — Coleções/listas personalizadas (privadas e públicas `/collections/public`) de jogos da comunidade.
+- `src/rankings/` — Ranking/leaderboard público (`/rankings`) cacheado por jogo e categoria.
 - `src/matches/` — Criação de partidas com FK real para `games`, validação pelas regras do jogo e limite de plano, filtros (`gameId`, `status`, `mine`) e ordenação, máquina de estados, ownership (`createdById` ou `admin`), formação de equipes manual/aleatória (transacional em lote, determinística com `seed`) e registro de placar/resultado (`POST /matches/:id/result`).
 - `src/tournaments/` — Campeonatos (`league` round-robin e `knockout` com bye e avanço automático), patrocinadores (`sponsors` para `pro`/`enterprise`), validação de `maxTournamentsPerMonth`/`knockoutMode`/`customSponsors`, inscrições, filtros/busca/ordenação, registro de placar (retornando o `Tournament` completo) e classificação em tempo real (`/standings`).
 - `src/statistics/` — Estatísticas pessoais (`/statistics/me`) e avançadas por jogo/categoria (`/statistics/me/advanced` exigindo feature `advancedStats`).
@@ -21,15 +23,15 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 - `src/comments/` — Comentários e respostas em 1 nível em `tournament`, `game` e `match` com moderação (autor, dono do recurso ou Admin) e soft delete.
 - `src/notifications/` — Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados e comentários/respostas.
 - `src/i18n/` — Traduções em `pt-br`, `en` e `es` (`nestjs-i18n`).
-- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 13 migrações versionadas (`synchronize: false`).
+- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 15 migrações versionadas (`synchronize: false`).
 - `src/config/` — Validação de env no boot (`env.validation.ts`), `cors.config.ts`, `swagger.config.ts` e `typeorm.config.ts`.
 - `src/common/` — Constantes de cache, paginação/ordenação, `RequestIdMiddleware` (`X-Request-Id`) e `AllExceptionsFilter`.
 - `src/openapi/` — Exportador offline da especificação OpenAPI (`docs/openapi.json` → `docs/contracts/api.types.d.ts` via `openapi-typescript`).
 - `src/app.controller.ts` — Metadata da API (`GET /`) e healthcheck (`GET /health`).
 
 ### Roadmap (ainda não implementado)
-- `POST /auth/forgot-password` / `reset-password` — Recuperação de senha (depende de SMTP/Resend).
-- Histórico de sessões de jogo (`/library/:id/sessions`), rankings públicos (`/rankings`), perfil público (`/u/:username`) e coleções (`/collections`).
+- Envio real de e-mail para `forgot-password` via provedor transacional (Resend/SMTP) em produção.
+- Upload de mídia (avatares, banners, criativos) via Cloudflare R2 / S3 e `AuditLog` de faturamento/admin.
 - `integrations/` (opcional) — Enriquecimento de catálogo via RAWG/IGDB ou importação pública Steam (opt-in), conforme análise em `docs/backend/DOMAIN_MODEL.md`.
 
 ## 2. Regras Críticas de Segurança
@@ -54,7 +56,7 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 ## 4. Contratos para o Frontend Nuxt e Convenções
 
 - `ValidationPipe` global (`whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`), `ParseUUIDPipe` em todo `:id`, `PaginationQueryDto` + whitelist explícito em `sortBy`.
-- Tags Swagger em inglês: `health`, `auth`, `users`, `plans`, `games`, `library`, `matches`, `tournaments`, `statistics`, `ads`, `billing`, `tickets`, `comments`, `notifications`.
+- Tags Swagger em inglês: `health`, `auth`, `users`, `plans`, `games`, `library`, `matches`, `tournaments`, `statistics`, `ads`, `billing`, `tickets`, `comments`, `notifications`, `collections`, `rankings`.
 - Sempre que alterar controllers ou DTOs, regenere `docs/openapi.json` e `docs/contracts/api.types.d.ts` com `npm run contracts:generate`.
 - Documentação completa da arquitetura, domínio, banco, segurança, contratos e integração Nuxt está em `docs/backend/`.
 

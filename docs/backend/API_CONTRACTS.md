@@ -109,7 +109,16 @@ npm run contracts:generate
 ### Convites e Inscrições Pagas
 - `POST /tournaments/join/:inviteCode` *(JWT — body opcional `{ name? }`)*
 - `POST /tournaments/:id/participants/:participantId/confirm-payment` *(JWT — dono ou Admin)*
+- `PATCH /tournaments/:id/matches/:matchId/result` *(JWT — dono ou Admin; corrige placar de confronto finalizado)*
 - `POST /matches/join/:inviteCode` *(JWT)*
+
+### Recuperação de Senha, Sessões, Coleções, Perfil Público & Rankings
+- `POST /auth/forgot-password` (`{ email }`) *(5 req/min; retorna `sandboxResetToken` fora de produção)*
+- `POST /auth/reset-password` (`{ token, newPassword }`) *(5 req/min; token SHA-256 one-time, TTL 15m)*
+- `POST /library/:id/sessions`, `GET /library/:id/sessions`, `DELETE /library/:id/sessions/:sessionId` *(JWT — atualiza `playtimeMinutes` em transação)*
+- `GET /collections/public` *(Público)*, `GET /collections`, `POST /collections`, `GET /collections/:id` *(JWT opcional para públicas)*, `PATCH /collections/:id`, `DELETE /collections/:id`, `POST /collections/:id/items`, `DELETE /collections/:id/items/:gameId`
+- `GET /users/public/:username` *(Público — sem `email`/`password`/`role`/`plan`)*
+- `GET /rankings?gameId=&category=&limit=` *(Público, cacheado 2 min)*
 
 > **Observações:**
 > - `POST /tournaments/:id/matches/:matchId/result` exige `status === 'in_progress'` e retorna o objeto **`Tournament` completo** atualizado.

@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**70 paths**, **37 schemas**, **14 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**81 paths**, **43 schemas**, **16 tags**) e `docs/contracts/api.types.d.ts`.
 
 ---
 
@@ -112,6 +112,8 @@ Tokens JWT (`snake_case` no topo da resposta):
 | `GET` | `/auth/me` | JWT | Global | `200` `User` (inclui `plan`, `role`, `createdAt`, `updatedAt`; nunca inclui `password`) |
 | `POST` | `/auth/refresh` | Público | `20 / 60s` | Body: `{ refresh_token }` → `200` `{ access_token, refresh_token }` |
 | `POST` | `/auth/logout` | Público | Global | Body: `{ refresh_token }` → `200` (revoga o `jti` do refresh token) |
+| `POST` | `/auth/forgot-password` | Público | `5 / 60s` | Body: `{ email }` → `200` `{ message, sandboxResetToken? }` (token só retornado fora de produção) |
+| `POST` | `/auth/reset-password` | Público | `5 / 60s` | Body: `{ token, newPassword }` → `200` `{ message }` (uso único, TTL `15m`) |
 | `GET` | `/auth/google` | Público | Global | `302` para OAuth ou `503` se não configurado |
 | `GET` | `/auth/facebook` | Público | Global | `302` para OAuth ou `503` se não configurado |
 | `GET` | `/auth/discord` | Público | Global | `302` para OAuth ou `503` se não configurado |
@@ -120,7 +122,7 @@ Tokens JWT (`snake_case` no topo da resposta):
 > **Observações importantes:**
 > - `RegisterDto` e `LoginDto` normalizam automaticamente `name` (`trim`) e `email` (`trim` + `lowercase`).
 > - `login` já retorna `createdAt` e `updatedAt` dentro de `user`.
-> - **`POST /auth/forgot-password` ainda não está implementado no backend** (depende de SMTP/Resend). No MVP, exiba um aviso *"Recuperação de senha em breve"* para não gerar erro `404` ao usuário.
+> - **`POST /auth/forgot-password` e `POST /auth/reset-password` já estão implementados:** fora de produção retornam `sandboxResetToken` para testar a tela inteira sem SMTP; em produção exigirão plugar Resend/SMTP para entregar o link por e-mail.
 > - No callback OAuth do Nuxt, execute `POST /auth/oauth/exchange` **somente no client (`onMounted`)** para não consumir o one-time code duas vezes em SSR.
 
 ### Endpoints de Perfil e Usuários (`/users`)
@@ -1020,11 +1022,309 @@ export function useNotifications() {
 ```
 > **Dica de UI:** exiba `unreadCount` no badge do sino no header e recarregue `fetchNotifications()` no login e a cada troca de rota autenticada (ou polling leve de 60s).
 
+### 7.10 Recuperação de Senha (`/auth/forgot-password` & `/auth/reset-password`)
+
+| Método | Rota | Acesso | Rate Limit | Body / Retorno |
+|---|---|---|---|---|
+| `POST` | `/auth/forgot-password` | Público | `5 / 60s` | `{ email }` → `200` `{ message, sandboxResetToken? }` |
+| `POST` | `/auth/reset-password` | Público | `5 / 60s` | `{ token, newPassword }` → `200` `{ message }` (`400` se inválido/expirado/reusado) |
+
+> **Comportamento de segurança (anti-enumeração):**
+> - Em **produção**, a resposta nunca revela se o e-mail existe nem expõe o token (aguarda integração SMTP/Resend).
+> - Em **desenvolvimento** (`NODE_ENV !== 'production'`), se o e-mail pertencer a um usuário ativo, a resposta inclui `sandboxResetToken` (TTL `15m`, uso único SHA-256) para testar o fluxo inteiro no Nuxt.
+
+#### Fluxo no Nuxt (`/forgot-password` → `/reset-password`)
+```ts
+// app/pages/forgot-password/index.vue
+const { apiFetch } = useApi();
+
+async function requestReset(email: string) {
+  const res = await apiFetch<{ message: string; sandboxResetToken?: string }>(
+    '/auth/forgot-password',
+    { method: 'POST', body: { email }, skipAuth: true },
+  );
+
+  // Em dev, já redireciona com o token preenchido para facilitar o teste
+  if (res.sandboxResetToken) {
+    await navigateTo(`/reset-password?token=${encodeURIComponent(res.sandboxResetToken)}`);
+    return;
+  }
+
+  return res.message; // Em produção: exibe mensagem genérica de confirmação
+}
+
+// app/pages/reset-password/index.vue
+async function submitNewPassword(token: string, newPassword: string) {
+  return apiFetch<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: { token, newPassword },
+    skipAuth: true,
+  });
+}
+```
+
+---
+
+### 7.11 Histórico de Sessões de Jogo (`/library/:id/sessions`)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/library/:id/sessions` | JWT (dono) | Registra sessão e **soma automaticamente** `durationMinutes` em `user_games.playtimeMinutes` |
+| `GET` | `/library/:id/sessions?page&limit` | JWT (dono) | Lista histórico paginado (mais recentes primeiro) |
+| `DELETE` | `/library/:id/sessions/:sessionId` | JWT (dono) | Remove sessão e **reverte** `durationMinutes` em `playtimeMinutes` |
+
+#### Tipos e Composable: `app/composables/usePlaySessions.ts`
+```ts
+export interface PlaySession {
+  id: string;
+  userGameId: string;
+  userId: string;
+  durationMinutes: number;
+  playedAt: string;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface CreatePlaySessionPayload {
+  durationMinutes: number; // 1..1440
+  playedAt?: string;       // ISO 8601 (default: agora)
+  notes?: string;          // max 500
+}
+
+export function usePlaySessions() {
+  const { apiFetch } = useApi();
+
+  async function listSessions(userGameId: string, page = 1, limit = 20) {
+    return apiFetch<{
+      data: PlaySession[];
+      meta: { total: number; page: number; limit: number; totalPages: number };
+    }>(`/library/${userGameId}/sessions?page=${page}&limit=${limit}`);
+  }
+
+  async function addSession(userGameId: string, payload: CreatePlaySessionPayload) {
+    return apiFetch<PlaySession>(`/library/${userGameId}/sessions`, {
+      method: 'POST',
+      body: payload,
+    });
+  }
+
+  async function removeSession(userGameId: string, sessionId: string) {
+    await apiFetch(`/library/${userGameId}/sessions/${sessionId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  return { listSessions, addSession, removeSession };
+}
+```
+> **Dica de UX:** após `addSession` ou `removeSession`, recarregue `GET /library/${userGameId}` (ou atualize localmente `playtimeMinutes`) para manter o contador total sincronizado na tela.
+
+---
+
+### 7.12 Coleções Personalizadas e Públicas (`/collections`)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/collections/public?page&limit` | Público | Listas públicas da comunidade com `owner` seguro e `itemsCount` |
+| `GET` | `/collections?page&limit` | JWT | Minhas coleções (com `items` e `game`) |
+| `GET` | `/collections/:id` | Público ou JWT | Pública para todos; privada somente para o dono (`403` para terceiros) |
+| `POST` | `/collections` | JWT | Cria coleção (slug gerado automaticamente se omitido) |
+| `PATCH` | `/collections/:id` | JWT (dono) | Atualiza nome, slug, descrição ou visibilidade (`isPublic`) |
+| `DELETE` | `/collections/:id` | JWT (dono) | Remove coleção (`204`) |
+| `POST` | `/collections/:id/items` | JWT (dono) | `{ gameId, position?, note? }` — adiciona jogo à coleção |
+| `DELETE` | `/collections/:id/items/:gameId` | JWT (dono) | Remove jogo da coleção (`204`) |
+
+#### Tipos e Composable: `app/composables/useCollections.ts`
+```ts
+export interface CollectionOwner {
+  id: string;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+export interface CollectionItem {
+  id: string;
+  collectionId: string;
+  gameId: string;
+  position: number;
+  note: string | null;
+  game?: { id: string; name: string; slug: string; category: string };
+  createdAt: string;
+}
+
+export interface Collection {
+  id: string;
+  userId: string;
+  user?: CollectionOwner;
+  name: string;
+  slug: string;
+  description: string | null;
+  isPublic: boolean;
+  items?: CollectionItem[];
+  itemsCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCollectionPayload {
+  name: string;
+  slug?: string;
+  description?: string;
+  isPublic?: boolean;
+}
+
+export function useCollections() {
+  const { apiFetch } = useApi();
+
+  const listPublic = (page = 1, limit = 20) =>
+    apiFetch<{ data: Collection[]; meta: { total: number; page: number; limit: number; totalPages: number } }>(
+      `/collections/public?page=${page}&limit=${limit}`,
+      { skipAuth: true },
+    );
+
+  const listMine = (page = 1, limit = 20) =>
+    apiFetch<{ data: Collection[]; meta: { total: number; page: number; limit: number; totalPages: number } }>(
+      `/collections?page=${page}&limit=${limit}`,
+    );
+
+  const getById = (id: string) => apiFetch<Collection>(`/collections/${id}`);
+
+  const create = (body: CreateCollectionPayload) =>
+    apiFetch<Collection>('/collections', { method: 'POST', body });
+
+  const update = (id: string, body: Partial<CreateCollectionPayload>) =>
+    apiFetch<Collection>(`/collections/${id}`, { method: 'PATCH', body });
+
+  const remove = (id: string) =>
+    apiFetch(`/collections/${id}`, { method: 'DELETE' });
+
+  const addItem = (
+    collectionId: string,
+    body: { gameId: string; position?: number; note?: string },
+  ) =>
+    apiFetch<CollectionItem>(`/collections/${collectionId}/items`, {
+      method: 'POST',
+      body,
+    });
+
+  const removeItem = (collectionId: string, gameId: string) =>
+    apiFetch(`/collections/${collectionId}/items/${gameId}`, {
+      method: 'DELETE',
+    });
+
+  return { listPublic, listMine, getById, create, update, remove, addItem, removeItem };
+}
+```
+
+---
+
+### 7.13 Perfil Gamer Público (`/users/public/:username`)
+
+- **Configuração pelo usuário (`PATCH /users/me`):** aceita `username` (`a-z`, `0-9`, `_`, `-`, `3..40`, normalizado para lowercase) e `isProfilePublic: boolean`.
+- **Página pública (`GET /users/public/:username`):** retorna **somente dados públicos** (nunca `email`, `password`, `role` ou `plan`). Retorna `404` se não existir ou estiver privado.
+
+```ts
+export interface PublicUserProfile {
+  id: string;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  stats: {
+    tournamentsCreated: number;
+    matchesCreated: number;
+  };
+  favoriteGames: Array<{
+    id: string;
+    name: string;
+    category: string;
+  }>;
+}
+```
+
+#### Exemplo SSR/SEO no Nuxt (`app/pages/u/[username].vue`)
+```vue
+<script setup lang="ts">
+import type { PublicUserProfile } from '~/types/users';
+
+const route = useRoute();
+const config = useRuntimeConfig();
+const username = computed(() => String(route.params.username));
+
+const { data: profile, error } = await useAsyncData(
+  () => `public-profile-${username.value}`,
+  () =>
+    $fetch<PublicUserProfile>(
+      `${config.public.apiBaseUrl}/users/public/${encodeURIComponent(username.value)}`,
+    ),
+);
+
+useSeoMeta({
+  title: () => (profile.value ? `${profile.value.name} (@${profile.value.username})` : 'Perfil'),
+  description: () =>
+    profile.value
+      ? `${profile.value.stats.tournamentsCreated} torneios criados • ${profile.value.stats.matchesCreated} partidas`
+      : 'Perfil gamer público',
+});
+</script>
+```
+
+---
+
+### 7.14 Rankings Públicos (`/rankings`) & Upgrades de Torneios
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| `GET` | `/rankings?gameId=&category=&limit=20` | Público (cache `2m`) | Top jogadores por pontos (`3` vitória, `1` empate), vitórias e win-rate (`limit` `1..50`) |
+| `GET` | `/tournaments/:id/standings` | Público | Agora aplica **desempate por confronto direto** antes de vitórias e saldo |
+| `PATCH` | `/tournaments/:id/matches/:matchId/result` | Dono ou Admin | `{ scoreA, scoreB }` — corrige placar de confronto finalizado (em `knockout`, permitido antes de a próxima rodada ser gerada) e retorna `Tournament` completo |
+
+#### Tipos e Composable: `app/composables/useRankings.ts`
+```ts
+export interface RankingEntry {
+  position: number;
+  userId: string;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+  matchesPlayed: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  winRatePercent: number;
+  points: number;
+}
+
+export function useRankings() {
+  const { apiFetch } = useApi();
+
+  async function fetchRankings(filters?: {
+    gameId?: string;
+    category?: 'sport' | 'esport' | 'board' | 'card' | 'other';
+    limit?: number;
+  }): Promise<RankingEntry[]> {
+    const query = new URLSearchParams();
+    if (filters?.gameId) query.set('gameId', filters.gameId);
+    if (filters?.category) query.set('category', filters.category);
+    if (filters?.limit) query.set('limit', String(filters.limit));
+
+    const qs = query.toString();
+    return apiFetch<RankingEntry[]>(`/rankings${qs ? `?${qs}` : ''}`, {
+      skipAuth: true,
+    });
+  }
+
+  return { fetchRankings };
+}
+```
+> **Dica de SEO e monetização:** torne `/rankings`, `/collections` (públicas) e `/u/[username]` páginas **SSR públicas** com `<AdBanner>` (oculto automaticamente para usuários `adFree`), gerando tráfego orgânico indexável no Google.
+
 ---
 
 ## 8. Checklist de Integração & Teste no Nuxt
 
-1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **13 migrações** aplicadas.
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **15 migrações** aplicadas.
 2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
 3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
 4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
@@ -1032,9 +1332,13 @@ export function useNotifications() {
 6. **Faturamento (Sandbox):** criar tela de planos chamando `POST /billing/checkout` (`basic`/`pro`) + botão sandbox `POST /billing/sandbox/confirm/:subscriptionId`, chamando `syncEntitlements()` em seguida e validando que `GET /ads/config` muda de `showAds: true` para `showAds: false`.
 7. **Patrocinadores (Pro):** exibir o campo `sponsors` (máx. 5) na criação/edição de torneios apenas quando `plan.features.customSponsors === true`.
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
-9. **Esqueci a senha:** exibir aviso *"em breve"* em `/forgot-password` enquanto o backend não possui SMTP/Resend.
+9. **Esqueci a senha:** `/forgot-password` e `/reset-password` já podem chamar `POST /auth/forgot-password` e `POST /auth/reset-password` (em dev, a resposta traz `sandboxResetToken`).
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
-11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **70 paths / 37 schemas / 14 tags** atuais.
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **81 paths / 43 schemas / 16 tags** atuais.
 12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'` e confirmar via botão do organizador (`confirm-payment`).
 13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
 14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.
+15. **Recuperação de senha:** testar `/forgot-password` → redirecionamento com `sandboxResetToken` → `/reset-password` → novo login (`200`) e reuso do mesmo token (`400`).
+16. **Sessões de jogo:** registrar sessão em `/library/:id/sessions`, validar soma automática em `playtimeMinutes` e reversão ao excluir a sessão.
+17. **Coleções:** criar coleção pública (`POST /collections`), adicionar jogos (`/items`) e confirmar exibição em `/collections/public` (e bloqueio `403` para coleções privadas de terceiros).
+18. **Perfil público, Rankings & Correção de placar:** definir `username` em `/users/me`, abrir `/u/[username]` (SSR sem `email`), exibir `/rankings` com filtros por jogo/categoria e botão *"Corrigir placar"* (`PATCH /tournaments/:id/matches/:matchId/result`) para o organizador.
