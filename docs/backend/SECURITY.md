@@ -23,3 +23,12 @@
 - [library.service.spec.ts](../../src/library/library.service.spec.ts): valida isolamento estrito por `userId` (Usuário B recebe `404` ao tentar ler/editar/excluir item do Usuário A).
 - [security.spec.ts](../../src/common/security.spec.ts): valida bloqueio de mass assignment (`role`, `plan`, `isActive`) no `ValidationPipe` e propagação segura de `X-Request-Id`.
 - [env.validation.spec.ts](../../src/config/env.validation.spec.ts): valida recusa de boot com segredos ausentes, curtos ou iguais em produção.
+- [supabase-rls-hardening.spec.ts](../../src/database/supabase-rls-hardening.spec.ts): garante que todas as tabelas do schema `public` (entidades TypeORM, tabelas de junção e `migrations`) estão cobertas pela migração de RLS + revogação de privilégios.
+
+## 4. Blindagem do PostgreSQL no Supabase (RLS + Data API)
+
+Como o banco gerenciado roda no **Supabase PostgreSQL** enquanto toda a autenticação e autorização são controladas pela API NestJS (JWT + OAuth2 + RBAC), a migração `1765601300000-HardenPublicSchemaRlsAndSupabaseDataApi` aplica defesa em profundidade em duas camadas no schema `public`:
+
+1. **Row Level Security (RLS) default-deny:** habilita `ENABLE ROW LEVEL SECURITY` em todas as 26 tabelas de `public` (23 entidades + `match_players` + `team_players` + `migrations`), **sem** políticas permissivas para `anon`/`authenticated` e **sem** `FORCE ROW LEVEL SECURITY` (preservando acesso integral da role dona das tabelas / `postgres` usada pelo backend NestJS).
+2. **Revogação de privilégios Data API (PostgREST):** revoga `ALL` em tabelas e sequências de `PUBLIC`, `anon` e `authenticated` (quando essas roles existem no cluster) e executa `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES / SEQUENCES / FUNCTIONS` para novas migrações.
+3. **Hardening adicional no Supabase Dashboard (recomendado):** em **Integrations → Data API → Overview**, desative **Enable Data API** (ou desative **Automatically expose new tables** em *Settings*) caso nenhum cliente use `supabase-js` diretamente. No **Security Advisor**, o aviso informativo `rls_enabled_no_policy` é esperado e confirma bloqueio total via Data API.

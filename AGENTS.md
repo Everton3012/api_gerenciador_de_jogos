@@ -24,7 +24,7 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 - `src/notifications/` — Notificações in-app paginadas com `unreadCount`, registro de dispositivos mobile (`device_tokens` em `/notifications/devices`) e Push Notifications plugável (Expo Push / webhook FCM), disparadas em ingressos confirmados, inscrições pagas, início de torneio e comentários/respostas.
 - `src/audit/` — Audit log financeiro e administrativo (`audit_logs`, `GET /audit-logs` Admin).
 - `src/i18n/` — Traduções em `pt-br`, `en` e `es` (`nestjs-i18n`).
-- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 18 migrações versionadas (`synchronize: false`).
+- `src/database/` e `src/migrations/` — Conexão PostgreSQL (com resolução automática de SSL para Supabase/pooler em `database-ssl.util.ts`) e 19 migrações versionadas (`synchronize: false`, incluindo Migração 19 de blindagem RLS + revogação Data API `anon`/`authenticated` em `public`).
 - `src/config/` — Validação de env no boot (`env.validation.ts`), `cors.config.ts`, `swagger.config.ts` e `typeorm.config.ts`.
 - `src/common/` — Constantes de cache, paginação/ordenação, utilitários DRY (`ownership.util.ts`, `string.util.ts`, `transform.util.ts`), `MailModule`/`MailService` (Resend API + sandbox), `RequestIdMiddleware` (`X-Request-Id`) e `AllExceptionsFilter`.
 - `src/openapi/` — Exportador offline da especificação OpenAPI (`docs/openapi.json` → `docs/contracts/api.types.d.ts` via `openapi-typescript`).

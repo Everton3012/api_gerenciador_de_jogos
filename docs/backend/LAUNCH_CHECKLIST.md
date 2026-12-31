@@ -70,8 +70,12 @@ SALES_WHATSAPP_URL=https://wa.me/5511999999999
    npm run migration:run
    npm run migration:show
    ```
-3. Confirme que as **18 migrações** estão aplicadas (incluindo preços comerciais dos planos, regras estruturadas nos 5 jogos seedados, `enterprise_inquiries`, campos de cancelamento, `device_tokens` para push mobile e providers `apple_iap`/`google_play`/`revenuecat`).
-4. Ative **backups diários automáticos** (PITR / snapshots) no provedor PostgreSQL (Supabase, Neon, RDS ou Render).
+3. Confirme que as **19 migrações** estão aplicadas (incluindo preços comerciais dos planos, regras estruturadas nos 5 jogos seedados, `enterprise_inquiries`, campos de cancelamento, `device_tokens` para push mobile, providers `apple_iap`/`google_play`/`revenuecat` e a **Migração 19 de blindagem Supabase RLS + revogação de grants `anon`/`authenticated`** em todas as 26 tabelas de `public`).
+4. **Se o PostgreSQL estiver no Supabase:**
+   - Use a connection string do **Shared / Session Pooler** (`aws-*-pooler.supabase.com:5432`, IPv4) em `DATABASE_URL` na Vercel. O helper `src/database/database-ssl.util.ts` ajusta automaticamente o SSL para o `pg@8.23` e limita `DATABASE_POOL_MAX=3` em ambiente serverless.
+   - A Migração 19 habilita RLS (default-deny) e revoga privilégios de `anon`/`authenticated` nas 26 tabelas de `public`, zerando erros críticos `rls_disabled_in_public` no Supabase Security Advisor sem afetar o backend NestJS.
+   - Como camada extra no Supabase Dashboard, acesse **Integrations → Data API** e desative **Enable Data API** (já que o acesso é 100% feito pela API NestJS).
+5. Ative **backups diários automáticos** (PITR / snapshots) no provedor PostgreSQL (Supabase, Neon, RDS ou Render).
 
 ---
 
