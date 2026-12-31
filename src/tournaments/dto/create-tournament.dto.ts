@@ -16,6 +16,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { TournamentFormat } from '../enums';
+import {
+  RuleType,
+  StructuredRuleDto,
+} from '../../common/dto/structured-rule.dto';
 import { TournamentSponsorDto } from './tournament-sponsor.dto';
 
 export class CreateTournamentDto {
@@ -108,4 +112,29 @@ export class CreateTournamentDto {
   @Min(0)
   @Max(10000000)
   entryFeeCents?: number = 0;
+
+  @ApiPropertyOptional({
+    type: [StructuredRuleDto],
+    example: [
+      {
+        type: RuleType.NUMBER,
+        name: 'Tolerância de W.O.',
+        rule: 15,
+        unit: 'min',
+      },
+      {
+        type: RuleType.TEXT,
+        name: 'Premiação',
+        rule: 'Troféu + medalhas para os 3 primeiros colocados',
+      },
+    ],
+    description:
+      'Regras específicas do campeonato (tipo, nome e regra) exibidas na página do evento',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => StructuredRuleDto)
+  customRules?: StructuredRuleDto[];
 }

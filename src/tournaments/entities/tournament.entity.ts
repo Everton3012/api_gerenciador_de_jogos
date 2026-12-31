@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Game } from '../../games/entities/game.entity';
 import { User } from '../../users/entities/user.entity';
+import type { StructuredRule } from '../../common/dto/structured-rule.dto';
 import { TournamentFormat, TournamentStatus } from '../enums';
 import { TournamentParticipant } from './tournament-participant.entity';
 import { TournamentMatch } from './tournament-match.entity';
@@ -73,6 +74,9 @@ export class Tournament {
     logoUrl?: string;
     websiteUrl?: string;
   }> | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  customRules: StructuredRule[] | null;
 
   @Column({ type: 'int', default: 0 })
   entryFeeCents: number;

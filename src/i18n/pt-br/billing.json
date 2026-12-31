@@ -9,5 +9,8 @@
   "COUPON_LIMIT_REACHED": "Este cupom atingiu o limite máximo de usos",
   "COUPON_NOT_APPLICABLE": "Este cupom não é válido para o plano selecionado",
   "COUPON_CODE_EXISTS": "Já existe um cupom cadastrado com este código",
-  "INVALID_COUPON_DISCOUNT": "Informe desconto percentual ou em centavos para o cupom"
+  "INVALID_COUPON_DISCOUNT": "Informe desconto percentual ou em centavos para o cupom",
+  "ENTERPRISE_REQUIRES_CONTACT": "O plano Enterprise é contratado sob demanda via negociação comercial. Envie sua solicitação em /plans/enterprise-inquiry.",
+  "REFUND_WINDOW_EXPIRED": "O reembolso integral só está disponível no cancelamento imediato dentro de 7 dias corridos da contratação (CDC Art. 49)",
+  "CANNOT_REACTIVATE_SUBSCRIPTION": "Não há cancelamento agendado elegível para reativação neste período"
 }

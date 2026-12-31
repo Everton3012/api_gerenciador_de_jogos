@@ -1,10 +1,12 @@
 {
-    "PLAN_NOT_FOUND": "Plan {id} no encontrado",
-    "MATCH_LIMIT_REACHED": "Has alcanzado el límite de {limit} partidas por mes en el plan {plan}. Actualiza para crear más partidas.",
-    "TOURNAMENT_LIMIT_REACHED": "Has alcanzado el límite de {limit} torneos por mes en el plan {plan}. Actualiza para crear más torneos.",
-    "FEATURE_NOT_AVAILABLE": "La funcionalidad \"{feature}\" no está disponible en el plan {plan}. Actualiza para acceder.",
-    "FREE_PLAN": "Plan Gratuito",
-    "BASIC_PLAN": "Plan Básico",
-    "PRO_PLAN": "Plan Pro",
-    "ENTERPRISE_PLAN": "Plan Enterprise"
+  "PLAN_NOT_FOUND": "Plan {id} no encontrado",
+  "MATCH_LIMIT_REACHED": "Has alcanzado el límite de {limit} partidas por mes en el plan {plan}. Actualiza para crear más partidas.",
+  "TOURNAMENT_LIMIT_REACHED": "Has alcanzado el límite de {limit} torneos por mes en el plan {plan}. Actualiza para crear más torneos.",
+  "FEATURE_NOT_AVAILABLE": "La funcionalidad \"{feature}\" no está disponible en el plan {plan}. Actualiza para acceder.",
+  "FREE_PLAN": "Plan Gratuito",
+  "BASIC_PLAN": "Plan Básico",
+  "PRO_PLAN": "Plan Pro",
+  "ENTERPRISE_PLAN": "Plan Enterprise",
+  "ENTERPRISE_INQUIRY_RECEIVED": "¡Solicitud recibida! Nuestro equipo comercial se pondrá en contacto para negociar tus torneos bajo demanda.",
+  "ENTERPRISE_INQUIRY_NOT_FOUND": "Solicitud Enterprise no encontrada"
 }

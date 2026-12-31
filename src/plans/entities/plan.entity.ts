@@ -1,4 +1,3 @@
-// src/plans/entities/plan.entity.ts
 import {
   Entity,
   Column,
@@ -6,6 +5,8 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
+
+export type PlanPricingModel = 'free' | 'fixed' | 'custom';
 
 @Entity('plans')
 export class Plan {
@@ -15,11 +16,27 @@ export class Plan {
   @Column({ type: 'varchar', length: 50 })
   name: string;
 
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  description: string | null;
+
   @Column({ type: 'int', default: 0, comment: 'Preço em centavos' })
   price: number;
 
   @Column({ type: 'varchar', length: 3, default: 'BRL' })
   currency: string;
+
+  @Column({ type: 'varchar', length: 16, default: 'fixed' })
+  pricingModel: PlanPricingModel;
+
+  @Column({ type: 'int', default: 1 })
+  displayOrder: number;
+
+  @Column({
+    type: 'int',
+    default: 10,
+    comment: 'Taxa da plataforma (%) sobre ingressos e inscrições pagas',
+  })
+  platformFeePercent: number;
 
   @Column({ type: 'jsonb' })
   features: {

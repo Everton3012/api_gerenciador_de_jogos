@@ -48,7 +48,12 @@ import { UpdateCouponDto } from './dto/update-coupon.dto';
 import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
 import { PromoCoupon } from './entities/promo-coupon.entity';
 import { Subscription } from './entities/subscription.entity';
-import { BillingProvider, SubscriptionStatus } from './enums';
+import {
+  BillingProvider,
+  CancellationMode,
+  CancellationReason,
+  SubscriptionStatus,
+} from './enums';
 import { MercadoPagoProvider } from './providers/mercado-pago.provider';
 
 export interface CheckoutResponse {
@@ -75,9 +80,26 @@ export interface CouponValidationResponse {
   finalAmountCents: number;
 }
 
+export interface SubscriptionCancellationOptions {
+  canCancel: boolean;
+  canReactivate: boolean;
+  currentPeriodEnd: Date | null;
+  withinRefundWindow: boolean;
+  refundWindowEndsAt: Date | null;
+  supportedModes: CancellationMode[];
+  availableReasons: CancellationReason[];
+}
+
 export interface MySubscriptionResponse {
   current: Subscription | null;
   history: Subscription[];
+  cancellationOptions: SubscriptionCancellationOptions;
+}
+
+export interface CancelSubscriptionResponse extends Subscription {
+  mode: CancellationMode;
+  effectiveAt: Date | null;
+  refundEligible: boolean;
 }
 
 export interface MercadoPagoWebhookPayload {
@@ -106,6 +128,7 @@ export interface ReconciliationResult {
 }
 
 const BILLING_PERIOD_DAYS = 30;
+const REFUND_WINDOW_DAYS = 7;
 const PENDING_TICKET_EXPIRY_MS = 30 * 60 * 1000;
 const RECONCILE_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -156,11 +179,13 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     lang?: string,
   ): Promise<CouponValidationResponse> {
     const plan = await this.plansService.findOne(planId, lang);
-    if (
-      plan.id === String(UserPlan.FREE) ||
-      plan.isEnterprise ||
-      plan.price <= 0
-    ) {
+    if (plan.isEnterprise) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.ENTERPRISE_REQUIRES_CONTACT', { lang }),
+      );
+    }
+
+    if (plan.id === String(UserPlan.FREE) || plan.price <= 0) {
       throw new BadRequestException(
         this.i18n.translate('billing.INVALID_PLAN_FOR_CHECKOUT', { lang }),
       );
@@ -189,11 +214,13 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   ): Promise<CheckoutResponse> {
     const plan = await this.plansService.findOne(dto.planId, lang);
 
-    if (
-      plan.id === String(UserPlan.FREE) ||
-      plan.isEnterprise ||
-      plan.price <= 0
-    ) {
+    if (plan.isEnterprise) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.ENTERPRISE_REQUIRES_CONTACT', { lang }),
+      );
+    }
+
+    if (plan.id === String(UserPlan.FREE) || plan.price <= 0) {
       throw new BadRequestException(
         this.i18n.translate('billing.INVALID_PLAN_FOR_CHECKOUT', { lang }),
       );
@@ -325,9 +352,32 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       history[0] ??
       null;
 
+    const now = new Date();
+    const isActive = current?.status === SubscriptionStatus.ACTIVE;
+    const { withinRefundWindow, refundWindowEndsAt } = this.computeRefundWindow(
+      current,
+      now,
+    );
+
     return {
       current,
       history,
+      cancellationOptions: {
+        canCancel: Boolean(isActive && !current?.cancelAtPeriodEnd),
+        canReactivate: Boolean(
+          isActive &&
+          current?.cancelAtPeriodEnd &&
+          (!current.currentPeriodEnd || current.currentPeriodEnd > now),
+        ),
+        currentPeriodEnd: current?.currentPeriodEnd ?? null,
+        withinRefundWindow: Boolean(isActive && withinRefundWindow),
+        refundWindowEndsAt: isActive ? refundWindowEndsAt : null,
+        supportedModes: [
+          CancellationMode.END_OF_PERIOD,
+          CancellationMode.IMMEDIATE,
+        ],
+        availableReasons: Object.values(CancellationReason),
+      },
     };
   }
 
@@ -335,7 +385,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     user: User,
     dto: CancelSubscriptionDto,
     lang?: string,
-  ): Promise<Subscription> {
+  ): Promise<CancelSubscriptionResponse> {
     const activeSub = await this.subscriptionsRepository.findOne({
       where: { userId: user.id, status: SubscriptionStatus.ACTIVE },
       order: { createdAt: 'DESC' },
@@ -347,12 +397,32 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    const immediate = Boolean(dto.immediate);
+    const immediate =
+      dto.mode === CancellationMode.IMMEDIATE || Boolean(dto.immediate);
+    const mode = immediate
+      ? CancellationMode.IMMEDIATE
+      : CancellationMode.END_OF_PERIOD;
+    const now = new Date();
+    const { withinRefundWindow } = this.computeRefundWindow(activeSub, now);
+
+    if (dto.requestRefund && (!immediate || !withinRefundWindow)) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.REFUND_WINDOW_EXPIRED', { lang }),
+      );
+    }
+
+    const refundRequested = Boolean(
+      dto.requestRefund && immediate && withinRefundWindow,
+    );
 
     const updated = await this.dataSource.transaction(async (manager) => {
+      activeSub.cancellationReason = dto.reason ?? null;
+      activeSub.cancellationFeedback = dto.feedback?.trim() || null;
+      activeSub.refundRequested = refundRequested;
+
       if (immediate) {
         activeSub.status = SubscriptionStatus.CANCELLED;
-        activeSub.cancelledAt = new Date();
+        activeSub.cancelledAt = now;
         activeSub.cancelAtPeriodEnd = false;
         await manager.update(User, { id: user.id }, { plan: UserPlan.FREE });
       } else {
@@ -366,15 +436,97 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       await this.invalidateUserPlanCaches(user.id);
     }
 
+    const effectiveAt = immediate ? now : (updated.currentPeriodEnd ?? null);
+
+    await this.mailService
+      ?.sendSubscriptionCancelledEmail(
+        user.email,
+        updated.planId,
+        immediate,
+        effectiveAt,
+        refundRequested,
+      )
+      .catch(() => {});
+
     await this.auditService?.log({
       actorId: user.id,
       action: 'billing.subscription_cancelled',
       resourceType: 'subscription',
       resourceId: updated.id,
-      metadata: { immediate, planId: updated.planId },
+      metadata: {
+        mode,
+        immediate,
+        planId: updated.planId,
+        reason: updated.cancellationReason,
+        refundEligible: withinRefundWindow,
+        refundRequested,
+      },
     });
 
-    return updated;
+    return {
+      ...updated,
+      mode,
+      effectiveAt,
+      refundEligible: withinRefundWindow,
+    };
+  }
+
+  async reactivateMySubscription(
+    user: User,
+    lang?: string,
+  ): Promise<Subscription> {
+    const activeSub = await this.subscriptionsRepository.findOne({
+      where: {
+        userId: user.id,
+        status: SubscriptionStatus.ACTIVE,
+        cancelAtPeriodEnd: true,
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    const now = new Date();
+    if (
+      !activeSub ||
+      (activeSub.currentPeriodEnd && activeSub.currentPeriodEnd <= now)
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.CANNOT_REACTIVATE_SUBSCRIPTION', { lang }),
+      );
+    }
+
+    activeSub.cancelAtPeriodEnd = false;
+    activeSub.cancellationReason = null;
+    activeSub.cancellationFeedback = null;
+    activeSub.refundRequested = false;
+
+    const saved = await this.subscriptionsRepository.save(activeSub);
+
+    await this.auditService?.log({
+      actorId: user.id,
+      action: 'billing.subscription_reactivated',
+      resourceType: 'subscription',
+      resourceId: saved.id,
+      metadata: { planId: saved.planId },
+    });
+
+    return saved;
+  }
+
+  private computeRefundWindow(
+    sub: Subscription | null,
+    now: Date,
+  ): { withinRefundWindow: boolean; refundWindowEndsAt: Date | null } {
+    const anchor = sub?.currentPeriodStart ?? sub?.createdAt ?? null;
+    if (!anchor) {
+      return { withinRefundWindow: false, refundWindowEndsAt: null };
+    }
+    const endsAt = new Date(
+      new Date(anchor).getTime() + REFUND_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    );
+    return {
+      withinRefundWindow: now <= endsAt,
+      refundWindowEndsAt: endsAt,
+    };
   }
 
   async confirmSandboxSubscription(

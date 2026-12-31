@@ -17,6 +17,11 @@ import { FilterGamesQueryDto, GameSortBy } from './dto/filter-games-query.dto';
 import { SortOrder } from '../common/dto/sort-order.enum';
 import { User } from '../users/entities/user.entity';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import {
+  RULE_TYPES_CATALOG,
+  normalizeStructuredRules,
+  type RuleTypeDefinition,
+} from '../common/dto/structured-rule.dto';
 import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
 import { normalizeSlug } from '../common/utils/string.util';
 import {
@@ -59,12 +64,17 @@ export class GamesService {
       minTeams,
       maxTeams,
       allowDraw: createGameDto.allowDraw ?? true,
-      rules: createGameDto.rules ?? null,
+      rules: normalizeStructuredRules(createGameDto.rules),
       isActive: true,
       createdById: currentUser.id,
     });
 
-    return this.gamesRepository.save(game);
+    const saved = await this.gamesRepository.save(game);
+    return this.formatGame(saved);
+  }
+
+  getRuleTypes(): RuleTypeDefinition[] {
+    return RULE_TYPES_CATALOG;
   }
 
   async findAll(
@@ -111,7 +121,12 @@ export class GamesService {
       .take(limit)
       .getManyAndCount();
 
-    return buildPaginatedResult(games, total, page, limit);
+    return buildPaginatedResult(
+      games.map((g) => this.formatGame(g)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async findOne(id: string, lang?: string): Promise<Game> {
@@ -119,7 +134,7 @@ export class GamesService {
     const cached = await this.cacheManager.get<Game>(cacheKey);
 
     if (cached) {
-      return cached;
+      return this.formatGame(cached);
     }
 
     const game = await this.gamesRepository.findOne({
@@ -132,8 +147,9 @@ export class GamesService {
       );
     }
 
-    await this.cacheManager.set(cacheKey, game, CACHE_TTL_MS.GAMES_DETAIL);
-    return game;
+    const formatted = this.formatGame(game);
+    await this.cacheManager.set(cacheKey, formatted, CACHE_TTL_MS.GAMES_DETAIL);
+    return formatted;
   }
 
   async update(
@@ -179,12 +195,16 @@ export class GamesService {
         updateGameDto.description !== undefined
           ? updateGameDto.description.trim()
           : game.description,
+      rules:
+        updateGameDto.rules !== undefined
+          ? normalizeStructuredRules(updateGameDto.rules)
+          : normalizeStructuredRules(game.rules),
     });
 
     const saved = await this.gamesRepository.save(updatedEntity);
     await this.cacheManager.del(CACHE_KEYS.GAME_BY_ID(id));
 
-    return saved;
+    return this.formatGame(saved);
   }
 
   async remove(id: string, currentUser: User, lang?: string): Promise<void> {
@@ -202,6 +222,13 @@ export class GamesService {
 
     await this.gamesRepository.softDelete(id);
     await this.cacheManager.del(CACHE_KEYS.GAME_BY_ID(id));
+  }
+
+  private formatGame(game: Game): Game {
+    return {
+      ...game,
+      rules: normalizeStructuredRules(game.rules),
+    };
   }
 
   private validateRanges(

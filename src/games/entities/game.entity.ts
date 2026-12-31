@@ -10,6 +10,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import type { StructuredRule } from '../../common/dto/structured-rule.dto';
 import { GameCategory, ScoringType } from '../enums';
 
 @Entity('games')
@@ -57,7 +58,7 @@ export class Game {
   allowDraw: boolean;
 
   @Column({ type: 'jsonb', nullable: true })
-  rules: Record<string, unknown> | null;
+  rules: StructuredRule[] | null;
 
   @Column({ type: 'boolean', default: true })
   @Index()

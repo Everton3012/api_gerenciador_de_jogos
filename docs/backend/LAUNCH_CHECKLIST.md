@@ -47,6 +47,10 @@ ADSENSE_CLIENT_ID=ca-pub-...
 # E-mail transacional — Resend
 RESEND_API_KEY=re_...
 MAIL_FROM=Gerenciador de Jogos <noreply@seudominio.com.br>
+
+# Comercial Enterprise sob demanda (opcional — retornado em /plans/compare e destino dos leads)
+SALES_EMAIL=vendas@seudominio.com.br
+SALES_WHATSAPP_URL=https://wa.me/5511999999999
 ```
 
 > **Regras aplicadas automaticamente em `NODE_ENV=production`:**
@@ -66,7 +70,7 @@ MAIL_FROM=Gerenciador de Jogos <noreply@seudominio.com.br>
    npm run migration:run
    npm run migration:show
    ```
-3. Confirme que as **16 migrações** estão aplicadas (incluindo seed dos 4 planos `free`/`basic`/`pro`/`enterprise` e 5 jogos iniciais).
+3. Confirme que as **17 migrações** estão aplicadas (incluindo preços comerciais dos planos, regras estruturadas nos 5 jogos seedados, `enterprise_inquiries` e campos de cancelamento).
 4. Ative **backups diários automáticos** (PITR / snapshots) no provedor PostgreSQL (Supabase, Neon, RDS ou Render).
 
 ---

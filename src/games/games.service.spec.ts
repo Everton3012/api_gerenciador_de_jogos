@@ -11,6 +11,7 @@ import { GamesService } from './games.service';
 import type { Game } from './entities/game.entity';
 import type { User } from '../users/entities/user.entity';
 import { GameCategory, ScoringType } from './enums';
+import { RuleType } from '../common/dto/structured-rule.dto';
 import { UserPlan, UserProvider, UserRole } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 
@@ -62,7 +63,14 @@ describe('GamesService', () => {
     minTeams: 2,
     maxTeams: 2,
     allowDraw: false,
-    rules: { setsToWin: 2 },
+    rules: [
+      {
+        type: RuleType.NUMBER,
+        name: 'Sets para vencer',
+        rule: 2,
+        unit: 'sets',
+      },
+    ],
     isActive: true,
     createdBy: owner,
     createdById: owner.id,
@@ -206,5 +214,24 @@ describe('GamesService', () => {
     expect(cacheManager.del).toHaveBeenCalledWith(
       CACHE_KEYS.GAME_BY_ID(baseGame.id),
     );
+  });
+
+  it('returns supported structured rule types and normalizes legacy JSON rules on read', async () => {
+    const types = service.getRuleTypes();
+    expect(types.map((t) => t.type)).toEqual([
+      RuleType.NUMBER,
+      RuleType.TEXT,
+      RuleType.BOOLEAN,
+      RuleType.LIST,
+    ]);
+
+    repo.findOne.mockResolvedValueOnce({
+      ...baseGame,
+      rules: { pointsToWin: 12 } as unknown as Game['rules'],
+    });
+    const loaded = await service.findOne(baseGame.id);
+    expect(loaded.rules).toEqual([
+      { type: RuleType.NUMBER, name: 'pointsToWin', rule: 12 },
+    ]);
   });
 });

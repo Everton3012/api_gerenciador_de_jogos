@@ -16,6 +16,7 @@ import {
   TournamentStatus,
 } from './enums';
 import type { MercadoPagoProvider } from '../billing/providers/mercado-pago.provider';
+import { RuleType } from '../common/dto/structured-rule.dto';
 import { UserPlan, UserProvider, UserRole } from '../users/enums';
 import { GameCategory, ScoringType } from '../games/enums';
 
@@ -496,5 +497,55 @@ describe('TournamentsService', () => {
         amountCents: 2500,
       }),
     );
+  });
+
+  it('stores structured customRules and applies plan platformFeePercent on tournament creation', async () => {
+    plansService.getUserPlan.mockResolvedValueOnce({
+      id: 'basic',
+      platformFeePercent: 8,
+    });
+    tournamentsRepo.findOne.mockResolvedValueOnce({
+      id: 't-rules',
+      platformFeePercent: 8,
+      customRules: [
+        {
+          type: RuleType.NUMBER,
+          name: 'Tolerância de W.O.',
+          rule: 15,
+          unit: 'min',
+        },
+      ],
+    });
+
+    const created = await service.create(
+      {
+        name: 'Copa Regras Estruturadas',
+        gameId: game.id,
+        customRules: [
+          {
+            type: RuleType.NUMBER,
+            name: '  Tolerância de W.O.  ',
+            rule: 15,
+            unit: 'min',
+          },
+        ],
+      },
+      owner,
+    );
+
+    expect(tournamentsRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        platformFeePercent: 8,
+        customRules: [
+          {
+            type: RuleType.NUMBER,
+            name: 'Tolerância de W.O.',
+            rule: 15,
+            unit: 'min',
+          },
+        ],
+      }),
+    );
+    expect(created.platformFeePercent).toBe(8);
   });
 });

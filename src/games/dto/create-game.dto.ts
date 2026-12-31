@@ -1,16 +1,23 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
-  IsObject,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import {
+  RuleType,
+  StructuredRuleDto,
+} from '../../common/dto/structured-rule.dto';
 import { GameCategory, ScoringType } from '../enums';
 
 export class CreateGameDto {
@@ -80,10 +87,32 @@ export class CreateGameDto {
   allowDraw?: boolean = true;
 
   @ApiPropertyOptional({
-    example: { setsToWin: 2, tieBreakAt: 6 },
-    description: 'Regras customizadas em JSON',
+    type: [StructuredRuleDto],
+    example: [
+      {
+        type: RuleType.NUMBER,
+        name: 'Sets para vencer',
+        rule: 2,
+        unit: 'sets',
+      },
+      {
+        type: RuleType.TEXT,
+        name: 'Critério de desempate',
+        rule: 'Super tie-break até 10 pontos',
+      },
+      {
+        type: RuleType.BOOLEAN,
+        name: 'Permite substituição durante o set',
+        rule: false,
+      },
+    ],
+    description:
+      'Lista estruturada de regras (tipo, nome e regra) — substitui JSON livre para melhor experiência no frontend',
   })
   @IsOptional()
-  @IsObject()
-  rules?: Record<string, unknown>;
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => StructuredRuleDto)
+  rules?: StructuredRuleDto[];
 }

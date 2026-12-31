@@ -406,7 +406,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listar todos os planos disponíveis */
+        /** Listar todos os planos disponíveis ordenados comercialmente */
         get: operations["PlansController_findAll"];
         put?: never;
         post?: never;
@@ -423,7 +423,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Comparar todos os planos */
+        /** Comparar todos os planos (com modelo de preço, taxas e dados de contato Enterprise sob demanda) */
         get: operations["PlansController_comparePlans"];
         put?: never;
         post?: never;
@@ -467,6 +467,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans/enterprise-inquiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Solicitar orçamento / negociação sob demanda para o plano Enterprise (público ou autenticado) */
+        post: operations["PlansController_createEnterpriseInquiry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/admin/enterprise-inquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar solicitações comerciais Enterprise paginadas (Admin) */
+        get: operations["PlansController_listEnterpriseInquiries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/admin/enterprise-inquiries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Atualizar status e anotações de uma solicitação Enterprise (Admin) */
+        patch: operations["PlansController_updateEnterpriseInquiry"];
+        trace?: never;
+    };
     "/plans/{id}": {
         parameters: {
             query?: never;
@@ -496,6 +547,23 @@ export interface paths {
         put?: never;
         /** Cadastrar um novo jogo ou modalidade */
         post: operations["GamesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/rule-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar os tipos de regras estruturadas suportados (number, text, boolean, list) para o construtor do frontend */
+        get: operations["GamesController_getRuleTypes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1105,8 +1173,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancelar assinatura ativa (no fim do período ou imediatamente) */
+        /** Cancelar assinatura ativa (no fim do período ou imediatamente, com motivo, feedback e elegibilidade de reembolso em 7 dias) */
         post: operations["BillingController_cancelMySubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/subscription/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desfazer cancelamento agendado (cancelAtPeriodEnd) enquanto o ciclo atual ainda estiver ativo */
+        post: operations["BillingController_reactivateMySubscription"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1681,6 +1766,63 @@ export interface components {
              */
             plan: "free" | "basic" | "pro" | "enterprise";
         };
+        CreateEnterpriseInquiryDto: {
+            /** @example Maria Oliveira */
+            name: string;
+            /** @example maria@arenaesports.com.br */
+            email: string;
+            /** @example +55 11 99999-9999 */
+            phone?: string;
+            /** @example Arena Paulista E-Sports */
+            organization?: string;
+            /**
+             * @description Volume estimado de campeonatos sob demanda por mês
+             * @example 12
+             */
+            expectedTournamentsPerMonth?: number;
+            /**
+             * @description Quantidade estimada de participantes por evento
+             * @example 256
+             */
+            expectedParticipants?: number;
+            /** @example Valorant, CS2, Futebol Society */
+            preferredGames?: string;
+            /** @example Evento presencial trimestral com venda de ingressos e patrocínio */
+            budgetNotes?: string;
+            /** @example Queremos negociar uma operação sob demanda para nossa liga regional com 4 etapas no semestre e taxa personalizada. */
+            message: string;
+        };
+        UpdateEnterpriseInquiryDto: {
+            /** @enum {string} */
+            status?: "new" | "contacted" | "negotiating" | "closed_won" | "closed_lost";
+            /** @example Proposta enviada: taxa 0% + pacote de 5 eventos no trimestre. */
+            adminNotes?: string;
+        };
+        StructuredRuleDto: {
+            /**
+             * @description Tipo da regra: number (numérica), text (descritiva), boolean (sim/não) ou list (lista de itens)
+             * @example number
+             * @enum {string}
+             */
+            type: "number" | "text" | "boolean" | "list";
+            /**
+             * @description Nome curto da regra exibido no formulário e no card do jogo
+             * @example Tempo por período
+             */
+            name: string;
+            /** @description Valor da regra (validado automaticamente conforme "type") */
+            rule: number | string | boolean | string[];
+            /**
+             * @description Unidade opcional para regras numéricas (ex.: min, pontos, rodadas, sets)
+             * @example min
+             */
+            unit?: string;
+            /**
+             * @description Explicação complementar opcional da regra
+             * @example Dois tempos corridos com 5 min de intervalo
+             */
+            description?: string;
+        };
         CreateGameDto: {
             /**
              * @description Nome do jogo
@@ -1733,13 +1875,27 @@ export interface components {
              */
             allowDraw: boolean;
             /**
-             * @description Regras customizadas em JSON
-             * @example {
-             *       "setsToWin": 2,
-             *       "tieBreakAt": 6
-             *     }
+             * @description Lista estruturada de regras (tipo, nome e regra) — substitui JSON livre para melhor experiência no frontend
+             * @example [
+             *       {
+             *         "type": "number",
+             *         "name": "Sets para vencer",
+             *         "rule": 2,
+             *         "unit": "sets"
+             *       },
+             *       {
+             *         "type": "text",
+             *         "name": "Critério de desempate",
+             *         "rule": "Super tie-break até 10 pontos"
+             *       },
+             *       {
+             *         "type": "boolean",
+             *         "name": "Permite substituição durante o set",
+             *         "rule": false
+             *       }
+             *     ]
              */
-            rules?: Record<string, never>;
+            rules?: components["schemas"]["StructuredRuleDto"][];
         };
         UpdateGameDto: {
             /**
@@ -1793,13 +1949,27 @@ export interface components {
              */
             allowDraw: boolean;
             /**
-             * @description Regras customizadas em JSON
-             * @example {
-             *       "setsToWin": 2,
-             *       "tieBreakAt": 6
-             *     }
+             * @description Lista estruturada de regras (tipo, nome e regra) — substitui JSON livre para melhor experiência no frontend
+             * @example [
+             *       {
+             *         "type": "number",
+             *         "name": "Sets para vencer",
+             *         "rule": 2,
+             *         "unit": "sets"
+             *       },
+             *       {
+             *         "type": "text",
+             *         "name": "Critério de desempate",
+             *         "rule": "Super tie-break até 10 pontos"
+             *       },
+             *       {
+             *         "type": "boolean",
+             *         "name": "Permite substituição durante o set",
+             *         "rule": false
+             *       }
+             *     ]
              */
-            rules?: Record<string, never>;
+            rules?: components["schemas"]["StructuredRuleDto"][];
             /** @example true */
             isActive?: boolean;
         };
@@ -1999,6 +2169,23 @@ export interface components {
              * @example 2000
              */
             entryFeeCents: number;
+            /**
+             * @description Regras específicas do campeonato (tipo, nome e regra) exibidas na página do evento
+             * @example [
+             *       {
+             *         "type": "number",
+             *         "name": "Tolerância de W.O.",
+             *         "rule": 15,
+             *         "unit": "min"
+             *       },
+             *       {
+             *         "type": "text",
+             *         "name": "Premiação",
+             *         "rule": "Troféu + medalhas para os 3 primeiros colocados"
+             *       }
+             *     ]
+             */
+            customRules?: components["schemas"]["StructuredRuleDto"][];
         };
         JoinTournamentByInviteDto: {
             /**
@@ -2023,6 +2210,8 @@ export interface components {
              * @example 2000
              */
             entryFeeCents?: number;
+            /** @description Regras específicas do campeonato (tipo, nome e regra) */
+            customRules?: components["schemas"]["StructuredRuleDto"][];
         };
         AddParticipantDto: {
             /**
@@ -2128,10 +2317,32 @@ export interface components {
         };
         CancelSubscriptionDto: {
             /**
-             * @description Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual
+             * @description Modo de cancelamento: "end_of_period" mantém os benefícios até o fim do ciclo (recomendado) ou "immediate" encerra na hora e rebaixa para Free
+             * @default end_of_period
+             * @enum {string}
+             */
+            mode: "end_of_period" | "immediate";
+            /**
+             * @description Atalho retrocompatível: se true, equivale a mode="immediate"
              * @default false
              */
             immediate: boolean;
+            /**
+             * @description Motivo principal do cancelamento (opcional)
+             * @example temporary_pause
+             * @enum {string}
+             */
+            reason?: "too_expensive" | "not_using_enough" | "missing_features" | "switching_plan" | "temporary_pause" | "technical_issues" | "other";
+            /**
+             * @description Comentário/feedback opcional do usuário (máx. 500 caracteres)
+             * @example Vou pausar meus campeonatos este mês e voltar na próxima temporada
+             */
+            feedback?: string;
+            /**
+             * @description Solicitar reembolso integral (disponível apenas no modo imediato dentro da janela legal de 7 dias — CDC Art. 49)
+             * @default false
+             */
+            requestRefund: boolean;
         };
         CreateCouponDto: {
             /** @example LANCAMENTO20 */
@@ -3196,6 +3407,74 @@ export interface operations {
             };
         };
     };
+    PlansController_createEnterpriseInquiry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEnterpriseInquiryDto"];
+            };
+        };
+        responses: {
+            /** @description Solicitação comercial registrada com sucesso */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_listEnterpriseInquiries: {
+        parameters: {
+            query?: {
+                /** @description Número da página (inicia em 1) */
+                page?: number;
+                /** @description Quantidade de itens por página */
+                limit?: number;
+                status?: "new" | "contacted" | "negotiating" | "closed_won" | "closed_lost";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlansController_updateEnterpriseInquiry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEnterpriseInquiryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PlansController_findOne: {
         parameters: {
             query?: never;
@@ -3281,6 +3560,24 @@ export interface operations {
             };
             /** @description Slug já está em uso */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GamesController_getRuleTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tipos de regras disponíveis */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4643,6 +4940,23 @@ export interface operations {
                 "application/json": components["schemas"]["CancelSubscriptionDto"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_reactivateMySubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

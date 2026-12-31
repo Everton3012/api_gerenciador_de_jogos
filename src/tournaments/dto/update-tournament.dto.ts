@@ -14,6 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { TournamentStatus } from '../enums';
+import { StructuredRuleDto } from '../../common/dto/structured-rule.dto';
 import { TournamentSponsorDto } from './tournament-sponsor.dto';
 
 export class UpdateTournamentDto {
@@ -72,4 +73,15 @@ export class UpdateTournamentDto {
   @Min(0)
   @Max(10000000)
   entryFeeCents?: number;
+
+  @ApiPropertyOptional({
+    type: [StructuredRuleDto],
+    description: 'Regras específicas do campeonato (tipo, nome e regra)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => StructuredRuleDto)
+  customRules?: StructuredRuleDto[];
 }

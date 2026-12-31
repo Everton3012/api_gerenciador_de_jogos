@@ -956,7 +956,7 @@
             "description": "Lista de planos"
           }
         },
-        "summary": "Listar todos os planos disponíveis",
+        "summary": "Listar todos os planos disponíveis ordenados comercialmente",
         "tags": [
           "plans"
         ]
@@ -971,7 +971,7 @@
             "description": "Comparação de planos"
           }
         },
-        "summary": "Comparar todos os planos",
+        "summary": "Comparar todos os planos (com modelo de preço, taxas e dados de contato Enterprise sob demanda)",
         "tags": [
           "plans"
         ]
@@ -1012,6 +1012,129 @@
           }
         ],
         "summary": "Obter opções de upgrade disponíveis",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/enterprise-inquiry": {
+      "post": {
+        "operationId": "PlansController_createEnterpriseInquiry",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEnterpriseInquiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitação comercial registrada com sucesso"
+          }
+        },
+        "summary": "Solicitar orçamento / negociação sob demanda para o plano Enterprise (público ou autenticado)",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/admin/enterprise-inquiries": {
+      "get": {
+        "operationId": "PlansController_listEnterpriseInquiries",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página (inicia em 1)",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "contacted",
+                "negotiating",
+                "closed_won",
+                "closed_lost"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar solicitações comerciais Enterprise paginadas (Admin)",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/plans/admin/enterprise-inquiries/{id}": {
+      "patch": {
+        "operationId": "PlansController_updateEnterpriseInquiry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEnterpriseInquiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Atualizar status e anotações de uma solicitação Enterprise (Admin)",
         "tags": [
           "plans"
         ]
@@ -1180,6 +1303,21 @@
           }
         },
         "summary": "Listar jogos e modalidades com filtros e paginação",
+        "tags": [
+          "games"
+        ]
+      }
+    },
+    "/games/rule-types": {
+      "get": {
+        "operationId": "GamesController_getRuleTypes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tipos de regras disponíveis"
+          }
+        },
+        "summary": "Listar os tipos de regras estruturadas suportados (number, text, boolean, list) para o construtor do frontend",
         "tags": [
           "games"
         ]
@@ -3205,7 +3343,27 @@
             "bearer": []
           }
         ],
-        "summary": "Cancelar assinatura ativa (no fim do período ou imediatamente)",
+        "summary": "Cancelar assinatura ativa (no fim do período ou imediatamente, com motivo, feedback e elegibilidade de reembolso em 7 dias)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/subscription/reactivate": {
+      "post": {
+        "operationId": "BillingController_reactivateMySubscription",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desfazer cancelamento agendado (cancelAtPeriodEnd) enquanto o ciclo atual ainda estiver ativo",
         "tags": [
           "billing"
         ]
@@ -4736,6 +4894,136 @@
           "plan"
         ]
       },
+      "CreateEnterpriseInquiryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Maria Oliveira"
+          },
+          "email": {
+            "type": "string",
+            "example": "maria@arenaesports.com.br"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+55 11 99999-9999"
+          },
+          "organization": {
+            "type": "string",
+            "example": "Arena Paulista E-Sports"
+          },
+          "expectedTournamentsPerMonth": {
+            "type": "number",
+            "example": 12,
+            "description": "Volume estimado de campeonatos sob demanda por mês"
+          },
+          "expectedParticipants": {
+            "type": "number",
+            "example": 256,
+            "description": "Quantidade estimada de participantes por evento"
+          },
+          "preferredGames": {
+            "type": "string",
+            "example": "Valorant, CS2, Futebol Society"
+          },
+          "budgetNotes": {
+            "type": "string",
+            "example": "Evento presencial trimestral com venda de ingressos e patrocínio"
+          },
+          "message": {
+            "type": "string",
+            "example": "Queremos negociar uma operação sob demanda para nossa liga regional com 4 etapas no semestre e taxa personalizada."
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "message"
+        ]
+      },
+      "UpdateEnterpriseInquiryDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacted",
+              "negotiating",
+              "closed_won",
+              "closed_lost"
+            ]
+          },
+          "adminNotes": {
+            "type": "string",
+            "example": "Proposta enviada: taxa 0% + pacote de 5 eventos no trimestre."
+          }
+        }
+      },
+      "StructuredRuleDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "number",
+              "text",
+              "boolean",
+              "list"
+            ],
+            "example": "number",
+            "description": "Tipo da regra: number (numérica), text (descritiva), boolean (sim/não) ou list (lista de itens)"
+          },
+          "name": {
+            "type": "string",
+            "example": "Tempo por período",
+            "description": "Nome curto da regra exibido no formulário e no card do jogo"
+          },
+          "rule": {
+            "oneOf": [
+              {
+                "type": "number",
+                "example": 25
+              },
+              {
+                "type": "string",
+                "example": "Melhor de 3 mapas"
+              },
+              {
+                "type": "boolean",
+                "example": true
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "example": [
+                  "Ascent",
+                  "Bind"
+                ]
+              }
+            ],
+            "description": "Valor da regra (validado automaticamente conforme \"type\")"
+          },
+          "unit": {
+            "type": "string",
+            "example": "min",
+            "description": "Unidade opcional para regras numéricas (ex.: min, pontos, rodadas, sets)"
+          },
+          "description": {
+            "type": "string",
+            "example": "Dois tempos corridos com 5 min de intervalo",
+            "description": "Explicação complementar opcional da regra"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "rule"
+        ]
+      },
       "CreateGameDto": {
         "type": "object",
         "properties": {
@@ -4806,12 +5094,29 @@
             "default": true
           },
           "rules": {
-            "type": "object",
-            "example": {
-              "setsToWin": 2,
-              "tieBreakAt": 6
-            },
-            "description": "Regras customizadas em JSON"
+            "example": [
+              {
+                "type": "number",
+                "name": "Sets para vencer",
+                "rule": 2,
+                "unit": "sets"
+              },
+              {
+                "type": "text",
+                "name": "Critério de desempate",
+                "rule": "Super tie-break até 10 pontos"
+              },
+              {
+                "type": "boolean",
+                "name": "Permite substituição durante o set",
+                "rule": false
+              }
+            ],
+            "description": "Lista estruturada de regras (tipo, nome e regra) — substitui JSON livre para melhor experiência no frontend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructuredRuleDto"
+            }
           }
         },
         "required": [
@@ -4890,12 +5195,29 @@
             "default": true
           },
           "rules": {
-            "type": "object",
-            "example": {
-              "setsToWin": 2,
-              "tieBreakAt": 6
-            },
-            "description": "Regras customizadas em JSON"
+            "example": [
+              {
+                "type": "number",
+                "name": "Sets para vencer",
+                "rule": 2,
+                "unit": "sets"
+              },
+              {
+                "type": "text",
+                "name": "Critério de desempate",
+                "rule": "Super tie-break até 10 pontos"
+              },
+              {
+                "type": "boolean",
+                "name": "Permite substituição durante o set",
+                "rule": false
+              }
+            ],
+            "description": "Lista estruturada de regras (tipo, nome e regra) — substitui JSON livre para melhor experiência no frontend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructuredRuleDto"
+            }
           },
           "isActive": {
             "type": "boolean",
@@ -5258,6 +5580,26 @@
             "example": 2000,
             "default": 0,
             "description": "Taxa de inscrição em centavos (0 = gratuito)"
+          },
+          "customRules": {
+            "example": [
+              {
+                "type": "number",
+                "name": "Tolerância de W.O.",
+                "rule": 15,
+                "unit": "min"
+              },
+              {
+                "type": "text",
+                "name": "Premiação",
+                "rule": "Troféu + medalhas para os 3 primeiros colocados"
+              }
+            ],
+            "description": "Regras específicas do campeonato (tipo, nome e regra) exibidas na página do evento",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructuredRuleDto"
+            }
           }
         },
         "required": [
@@ -5317,6 +5659,13 @@
             "type": "number",
             "example": 2000,
             "description": "Taxa de inscrição em centavos (0 = gratuito)"
+          },
+          "customRules": {
+            "description": "Regras específicas do campeonato (tipo, nome e regra)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructuredRuleDto"
+            }
           }
         }
       },
@@ -5536,10 +5885,43 @@
       "CancelSubscriptionDto": {
         "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "end_of_period",
+              "immediate"
+            ],
+            "default": "end_of_period",
+            "description": "Modo de cancelamento: \"end_of_period\" mantém os benefícios até o fim do ciclo (recomendado) ou \"immediate\" encerra na hora e rebaixa para Free"
+          },
           "immediate": {
             "type": "boolean",
             "default": false,
-            "description": "Se true, cancela imediatamente e rebaixa o usuário para o plano Free; caso contrário, mantém até o fim do período atual"
+            "description": "Atalho retrocompatível: se true, equivale a mode=\"immediate\""
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "too_expensive",
+              "not_using_enough",
+              "missing_features",
+              "switching_plan",
+              "temporary_pause",
+              "technical_issues",
+              "other"
+            ],
+            "example": "temporary_pause",
+            "description": "Motivo principal do cancelamento (opcional)"
+          },
+          "feedback": {
+            "type": "string",
+            "example": "Vou pausar meus campeonatos este mês e voltar na próxima temporada",
+            "description": "Comentário/feedback opcional do usuário (máx. 500 caracteres)"
+          },
+          "requestRefund": {
+            "type": "boolean",
+            "default": false,
+            "description": "Solicitar reembolso integral (disponível apenas no modo imediato dentro da janela legal de 7 dias — CDC Art. 49)"
           }
         }
       },

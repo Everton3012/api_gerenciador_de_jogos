@@ -13,23 +13,23 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
 | Build | `npm run build` | `0` | `dist/` compilado (`main.js`, `typeorm.config.js`, `bootstrap-admin.js`, 13 JSONs i18n em cada idioma) |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **89 paths, 118 operações, 45 schemas, 17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`), zero rotas admin sem auth |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **94 paths, 123 operações, 48 schemas, 17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`), zero rotas admin sem auth |
 
 ---
 
 ## 2. Testes Unitários e de Segurança (`--maxWorkers=2 --coverage`)
 
-- **Suítes:** `24 passed, 24 total` (incluindo segurança/XSS/masking, `env.validation` produção, `billing` rollback/reconciliação/estoque, `tickets` compensação externa, `tournaments` `entry-checkout`/datas, `users` `actorId` em auditoria)
-- **Testes:** `127 passed, 127 total`
+- **Suítes:** `25 passed, 25 total` (incluindo `structured-rule.dto`, segurança/XSS/masking, `env.validation` produção, `plans` comercial + Enterprise inquiry, `billing` cancelamento/CDC 7 dias/reativação/reconciliação, `tickets` compensação externa, `tournaments` `customRules`/`entry-checkout`/datas, `users` `actorId` em auditoria)
+- **Testes:** `135 passed, 135 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `48.23%` |
-| Branches | `40.42%` |
-| Functions | `40.52%` |
-| Lines | `48.55%` |
+| Statements | `49.11%` |
+| Branches | `42.39%` |
+| Functions | `41.11%` |
+| Lines | `49.42%` |
 
 ---
 
@@ -39,7 +39,7 @@ Comando executado (`package.json` corrigido para Node 24+/ESM):
 ```powershell
 npm run migration:run
 ```
-- **Resultado:** `Exit Code 0` — **16/16 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
+- **Resultado:** `Exit Code 0` — **17/17 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
   - `1765600400000-AddPlanAdFreeAndAdsTable`
   - `1765600500000-CreateBillingTables`
   - `1765600600000-AddInviteCodesAndTicketsTables`
@@ -47,6 +47,7 @@ npm run migration:run
   - `1765600800000-CreatePlaySessionsAndCollectionsTables`
   - `1765600900000-AddUserPublicProfileColumns`
   - `1765601000000-CreatePromoCouponsAuditLogsAndCheckIn`
+  - `1765601100000-AddPlanCommercialFieldsEnterpriseInquiriesCancellationAndRules`
 
 ---
 
@@ -54,8 +55,8 @@ npm run migration:run
 
 Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `5433`, `.env.test` com `NODE_ENV=test`).
 
-- **Última execução completa (`2026-12-29`, 16 migrações inalteradas):** `12 passed, 12 total` suítes, `39 passed, 39 total` testes (`Exit Code 0`).
-- **Nota (`2026-12-31`):** na revisão pré-lançamento não houve alteração de schema/migração; o Docker Desktop encontrava-se desligado localmente (portas `5432`/`5433` fechadas), portanto reexecute `docker compose up -d; $env:NODE_ENV='test'; npm run test:e2e` após iniciar o Docker Desktop (e no GitHub Actions o job `e2e` agora roda automaticamente com PostgreSQL 16).
+- **Execução verificada (`2026-12-31`, 17 migrações aplicadas):** `12 passed, 12 total` suítes, `39 passed, 39 total` testes (`Exit Code 0`).
+- **Smoke test HTTP ao vivo (porta `3099` → `api_jogos_dev`):** `LAUNCH_SMOKE_ALL_OK` — `GET /plans/compare` (`free:Grátis,basic:R$ 24,90/mês,pro:R$ 59,90/mês,enterprise:Sob consulta`), `POST /plans/enterprise-inquiry` (`201`), `GET /games/rule-types` (`4` tipos), `GET /games` (regras estruturadas nos seedados), `PATCH /users/me` (`javascript:` bloqueado com `400`), `POST /games` (`BAD=400`, `OK=201` com 4 tipos), `POST /billing/checkout` (`enterprise=400`, `pro=5990`), `GET /billing/subscription` (`withinRefundWindow=true`), `POST /billing/subscription/cancel` + `/reactivate` (`200`), `POST /tournaments` (`customRules` + `platformFeePercent=5`) + `POST /tournaments/:id/participants/entry-checkout` (`201`).
 - **Suítes aprovadas:** `tournaments`, `matches`, `auth`, `users`, `auth-strategies`, `oauth-full`, `library`, `user-permissions`, `games`, `plans-validation`, `plans`, `app`.
 
 ### Bug real encontrado e corrigido durante o E2E

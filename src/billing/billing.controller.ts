@@ -90,7 +90,8 @@ export class BillingController {
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Cancelar assinatura ativa (no fim do período ou imediatamente)',
+    summary:
+      'Cancelar assinatura ativa (no fim do período ou imediatamente, com motivo, feedback e elegibilidade de reembolso em 7 dias)',
   })
   cancelMySubscription(
     @Body() dto: CancelSubscriptionDto,
@@ -98,6 +99,21 @@ export class BillingController {
     @I18nLang() lang: string,
   ) {
     return this.billingService.cancelMySubscription(user, dto, lang);
+  }
+
+  @Post('subscription/reactivate')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Desfazer cancelamento agendado (cancelAtPeriodEnd) enquanto o ciclo atual ainda estiver ativo',
+  })
+  reactivateMySubscription(
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.billingService.reactivateMySubscription(user, lang);
   }
 
   @Post('sandbox/confirm/:subscriptionId')

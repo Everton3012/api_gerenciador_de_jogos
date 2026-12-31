@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**89 paths**, **118 operações**, **45 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**94 paths**, **123 operações**, **48 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
 
 ---
 
@@ -141,24 +141,66 @@ Tokens JWT (`snake_case` no topo da resposta):
 
 ---
 
-## 4. Planos e Feature Gating (`/plans`)
+## 4. Planos, Feature Gating e Enterprise sob Demanda (`/plans`)
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| `GET` | `/plans` | Público | Lista planos ativos (`free`, `basic`, `pro`, `enterprise`) |
-| `GET` | `/plans/compare` | Público | Comparação com campo `recommended: true` (`pro`) |
+| `GET` | `/plans` | Público | Lista planos ativos ordenados comercialmente (`free` → `basic` → `pro` → `enterprise`) |
+| `GET` | `/plans/compare` | Público | Comparação completa com `pricingModel`, `priceDisplay`, `platformFeePercent`, `recommended: true` (`pro`) e `contactSales` (`enterprise`) |
 | `GET` | `/plans/:id` | Público | Detalhes de um plano |
 | `GET` | `/plans/my-plan` | JWT | Plano atual, **`showAds`**, `features` e `usage` real do mês |
 | `GET` | `/plans/upgrade-options` | JWT | Planos superiores ao atual |
+| `POST` | `/plans/enterprise-inquiry` | Público ou JWT (`5 / 60s`) | Solicita contato/negociação sob demanda para o plano Enterprise (salva lead + e-mail para `SALES_EMAIL`) |
+| `GET` | `/plans/admin/enterprise-inquiries` | Admin | Lista leads Enterprise paginados (`?status=new\|contacted\|negotiating\|closed_won\|closed_lost`) |
+| `PATCH` | `/plans/admin/enterprise-inquiries/:id` | Admin | Atualiza `status` e `adminNotes` do lead comercial |
 
 ### Matriz de Planos (preços em centavos `BRL`)
 
-| Plano | Preço | Partidas/mês | Torneios/mês | `knockoutMode` | `advancedStats` | `adFree` | `customSponsors` |
-|---|---:|---:|---:|:---:|:---:|:---:|:---:|
-| `free` | `0` (Grátis) | `10` | `1` | Não | Não | **Não** | Não |
-| `basic` | `1990` (R\$ 19,90) | `50` | `5` | Sim | Não | **Sim** | Não |
-| `pro` | `3990` (R\$ 39,90) | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
-| `enterprise` | Sob consulta | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
+| Plano | Preço | Modelo | Taxa ingressos/inscrição | Partidas/mês | Torneios/mês | `knockoutMode` | `advancedStats` | `adFree` | `customSponsors` |
+|---|---:|---|---:|---:|---:|:---:|:---:|:---:|:---:|
+| `free` | `0` (Grátis) | `free` | `10%` | `10` | `1` | Não | Não | **Não** | Não |
+| `basic` | `2490` (R\$ 24,90/mês) | `fixed` | `8%` | `60` | `6` | Sim | Não | **Sim** | Não |
+| `pro` | `5990` (R\$ 59,90/mês) | `fixed` | `5%` | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
+| `enterprise` | **Sob consulta** | `custom` | Negociável (a partir de `0%`) | Ilimitado | Ilimitado | Sim | Sim | **Sim** | **Sim** |
+
+> **Importante para a tela de preços no Nuxt:** quando `plan.pricingModel === 'custom'` (`isEnterprise === true`), **não** exiba preço `"R$ 0,00"` nem chame `POST /billing/checkout` (que retorna `400`). Exiba `plan.priceDisplay` (`"Sob consulta"`) e o botão **"Falar com vendas / Negociar sob demanda"** abrindo o formulário para `POST /plans/enterprise-inquiry` (e opcionalmente o link direto `contactSales.whatsappUrl` / `contactSales.email`).
+
+### Tipos e Composable Enterprise (`POST /plans/enterprise-inquiry`)
+```ts
+export interface PlanComparisonItem {
+  id: 'free' | 'basic' | 'pro' | 'enterprise';
+  name: string;
+  description: string | null;
+  price: number;
+  currency: string;
+  pricingModel: 'free' | 'fixed' | 'custom';
+  priceDisplay: string; // 'Grátis' | 'R$ 24,90/mês' | 'R$ 59,90/mês' | 'Sob consulta'
+  billingCycle: 'monthly' | 'custom' | null;
+  platformFeePercent: number;
+  isEnterprise: boolean;
+  contactRequired: boolean;
+  contactSales: {
+    inquiryEndpoint: string;
+    email: string | null;
+    whatsappUrl: string | null;
+    note: string;
+  } | null;
+  features: MyPlanResponse['features'];
+  recommended: boolean;
+}
+
+export interface CreateEnterpriseInquiryPayload {
+  name: string;
+  email: string;
+  phone?: string;
+  organization?: string;
+  expectedTournamentsPerMonth?: number;
+  expectedParticipants?: number;
+  preferredGames?: string;
+  budgetNotes?: string;
+  message: string; // mín. 10, máx. 2000 caracteres
+}
+```
 
 ### Resposta de `GET /plans/my-plan`
 ```ts
@@ -396,13 +438,15 @@ O backend suporta **modo Sandbox** (para testar todo o fluxo sem chaves reais) e
 
 | Método | Rota | Acesso | Rate Limit | Descrição |
 |---|---|---|---|---|
-| `GET` | `/billing/coupons/validate` | Público | Global | Query: `?code=LANCAMENTO20&planId=pro` → `{ valid, code, planId, originalAmountCents, discountCents, finalAmountCents }` |
-| `POST` | `/billing/checkout` | JWT | `20 / 60s` | Body: `{ planId: 'basic' \| 'pro', couponCode? }` → `201` `CheckoutResponse` (aplica desconto atômico; mínimo `100` centavos) |
-| `GET` | `/billing/subscription` | JWT | Global | `{ current: Subscription \| null, history: Subscription[] }` |
-| `POST` | `/billing/subscription/cancel` | JWT | Global | Body: `{ immediate?: boolean }` → `200` `Subscription` |
+| `GET` | `/billing/coupons/validate` | Público | `20 / 60s` | Query: `?code=LANCAMENTO20&planId=pro` → `{ valid, code, planId, originalAmountCents, discountCents, finalAmountCents }` |
+| `POST` | `/billing/checkout` | JWT | `20 / 60s` | Body: `{ planId: 'basic' \| 'pro', couponCode? }` → `201` `CheckoutResponse` (aplica desconto atômico; mínimo `100` centavos; `enterprise` retorna `400` orientando `/plans/enterprise-inquiry`) |
+| `GET` | `/billing/subscription` | JWT | Global | `{ current: Subscription \| null, history: Subscription[], cancellationOptions }` (traz janela legal de reembolso 7 dias CDC, `canCancel`, `canReactivate`, `supportedModes` e `availableReasons`) |
+| `POST` | `/billing/subscription/cancel` | JWT | Global | Body: `{ mode?: 'end_of_period' \| 'immediate', immediate?: boolean, reason?, feedback?, requestRefund? }` → `200` `CancelSubscriptionResponse` |
+| `POST` | `/billing/subscription/reactivate` | JWT | Global | Desfaz cancelamento agendado (`cancelAtPeriodEnd: true`) enquanto o ciclo atual ainda está ativo → `200` `Subscription` |
 | `POST` | `/billing/sandbox/confirm/:subscriptionId` | JWT | Global | Confirma pagamento sandbox (**bloqueado em produção com `403`**) |
-| `POST` | `/billing/webhooks/mercadopago` | Público (gateway) | `60 / 60s` | **Webhook unificado e idempotente** (HMAC-SHA256 em produção): processa assinaturas (`sub_*`), ingressos (`tkt_*`) e inscrições pagas (`entry_*`) |
+| `POST` | `/billing/webhooks/mercadopago` | Público (gateway) | `60 / 60s` | **Webhook unificado e idempotente** (HMAC-SHA256 em produção): processa assinaturas (`sub_*`), ingressos (`tkt_*` com liberação de estoque em reembolso/cancelamento) e inscrições pagas (`entry_*`) |
 | `GET` | `/billing/admin/subscriptions` | Admin | Global | Lista paginada (`status?`) |
+| `POST` | `/billing/admin/reconcile` | Admin | Global | Reconcilia assinaturas vencidas e libera ingressos pendentes abandonados (> 30 min) |
 | `POST` / `GET` / `PATCH` / `DELETE` | `/billing/admin/coupons` (`/:id`) | Admin | Global | CRUD de cupons promocionais (`discountPercent` ou `discountCents`, `maxUses`, `applicablePlans`, `expiresAt`) |
 
 ### Tipos TypeScript
@@ -532,14 +576,37 @@ export function useBilling() {
     return apiFetch<MySubscriptionResponse>('/billing/subscription');
   }
 
-  async function cancelSubscription(immediate = false): Promise<Subscription> {
-    const sub = await apiFetch<Subscription>('/billing/subscription/cancel', {
+  async function cancelSubscription(payload: {
+    mode?: 'end_of_period' | 'immediate';
+    immediate?: boolean;
+    reason?:
+      | 'too_expensive'
+      | 'not_using_enough'
+      | 'missing_features'
+      | 'switching_plan'
+      | 'temporary_pause'
+      | 'technical_issues'
+      | 'other';
+    feedback?: string;
+    requestRefund?: boolean;
+  }): Promise<Subscription & { mode: string; effectiveAt: string | null; refundEligible: boolean }> {
+    const sub = await apiFetch<
+      Subscription & { mode: string; effectiveAt: string | null; refundEligible: boolean }
+    >('/billing/subscription/cancel', {
       method: 'POST',
-      body: { immediate },
+      body: payload,
     });
-    if (immediate) {
+    if (payload.mode === 'immediate' || payload.immediate) {
       await syncEntitlements();
     }
+    return sub;
+  }
+
+  async function reactivateSubscription(): Promise<Subscription> {
+    const sub = await apiFetch<Subscription>('/billing/subscription/reactivate', {
+      method: 'POST',
+    });
+    await syncEntitlements();
     return sub;
   }
 
@@ -549,10 +616,15 @@ export function useBilling() {
     confirmSandbox,
     getMySubscription,
     cancelSubscription,
+    reactivateSubscription,
     syncEntitlements,
   };
 }
 ```
+> **UX do Modal de Cancelamento no Nuxt:** use `cancellationOptions` retornado por `GET /billing/subscription`:
+> - Exiba 2 opções claras: **"Manter até o fim do período"** (`mode: 'end_of_period'`, mostra `currentPeriodEnd`) e **"Cancelar imediatamente"** (`mode: 'immediate'`).
+> - Quando `withinRefundWindow === true` (até 7 dias corridos da ativação — CDC Art. 49), exiba o checkbox **"Solicitar reembolso integral (direito de arrependimento em 7 dias)"** enviando `requestRefund: true` junto com `mode: 'immediate'`.
+> - Quando `canReactivate === true` (assinatura com `cancelAtPeriodEnd: true`), exiba banner com botão **"Desfazer cancelamento"** chamando `POST /billing/subscription/reactivate`.
 
 ---
 
@@ -582,14 +654,39 @@ export interface TournamentSponsor {
 ```
 > **Dica de UI:** em `knockout` com número ímpar de inscritos, um confronto com `participantBId === null` é um **BYE automático** (`status: 'finished'`, `winnerId: participantAId`).
 
-### 7.2 Catálogo de Jogos (`/games`)
+### 7.2 Catálogo de Jogos (`/games`) & Construtor de Regras Estruturadas
 | Método | Rota | Acesso | Filtros / Notas |
 |---|---|---|---|
+| `GET` | `/games/rule-types` | Público | Lista os 4 tipos suportados (`number`, `text`, `boolean`, `list`) com rótulo, descrição e exemplo para o formulário |
 | `GET` | `/games` | Público | `category`, `scoringType`, `search`, `sortBy`, `sortOrder`, `page`, `limit` |
-| `GET` | `/games/:id` | Público | Detalhes e regras (`minPlayers`, `maxPlayers`, `minTeams`, `maxTeams`, `allowDraw`, `rules`) |
-| `POST` | `/games` | JWT | Cria novo jogo no catálogo |
-| `PATCH` | `/games/:id` | Criador ou Admin | Atualiza jogo |
+| `GET` | `/games/:id` | Público | Detalhes e regras estruturadas (`minPlayers`, `maxPlayers`, `minTeams`, `maxTeams`, `allowDraw`, `rules: StructuredRule[]`) |
+| `POST` | `/games` | JWT | Cria novo jogo no catálogo com `rules?: StructuredRule[]` (máx. 30) |
+| `PATCH` | `/games/:id` | Criador ou Admin | Atualiza jogo e regras estruturadas |
 | `DELETE` | `/games/:id` | Criador ou Admin | Remove jogo |
+
+#### Contrato de Regras Estruturadas (usado em `games.rules` e `tournaments.customRules`)
+Em vez de exigir que o usuário digite JSON manualmente, a API recebe um array intuitivo onde cada regra tem **tipo (`type`)**, **nome (`name`)** e **regra (`rule`)** (+ `unit` e `description` opcionais):
+
+```ts
+export type RuleType = 'number' | 'text' | 'boolean' | 'list';
+
+export interface StructuredRule {
+  type: RuleType;
+  name: string;                                  // máx. 100 chars
+  rule: number | string | boolean | string[];    // validado no backend conforme `type`
+  unit?: string;                                 // opcional p/ type='number' (ex.: 'min', 'pontos', 'sets')
+  description?: string;                          // explicação complementar (máx. 300 chars)
+}
+
+// Exemplo real enviado no POST /games ou POST /tournaments (campo customRules)
+const rulesExample: StructuredRule[] = [
+  { type: 'number', name: 'Duração da partida', rule: 50, unit: 'min' },
+  { type: 'text', name: 'Critério de desempate', rule: 'Prorrogação de 5 min seguida de pênaltis' },
+  { type: 'boolean', name: 'Substituições livres', rule: true },
+  { type: 'list', name: 'Mapas permitidos', rule: ['Ascent', 'Bind', 'Haven'] },
+];
+```
+> **Dica de UI (componente `<RuleBuilder>` reutilizável):** crie um único componente Vue com botão **"+ Adicionar regra"** onde o usuário escolhe o `type` no select (`Número`, `Texto / Descritiva`, `Sim / Não`, `Lista de itens`), digita o `name` e preenche o input dinâmico de `rule` (`<input type="number">` + campo `unit` para `number`; `<textarea>` para `text`; `<USwitch>` para `boolean`; chips/tags para `list`). Reutilize o mesmo componente no formulário de **Jogos** (`rules`) e **Torneios** (`customRules`)!
 
 ### 7.3 Biblioteca Pessoal (`/library`) — isolada por `userId`
 | Método | Rota | Acesso | Descrição |
@@ -1394,7 +1491,7 @@ Para painéis de backoffice (`user.role === 'admin'`):
 
 ## 8. Checklist de Integração & Teste no Nuxt
 
-1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **16 migrações** aplicadas (`npm run migration:run` agora funciona direto no Node 24+/26).
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **17 migrações** aplicadas (`npm run migration:run`).
 2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
 3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
 4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
@@ -1404,7 +1501,7 @@ Para painéis de backoffice (`user.role === 'admin'`):
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
 9. **Esqueci a senha:** `/forgot-password` e `/reset-password` já podem chamar `POST /auth/forgot-password` e `POST /auth/reset-password` (em dev, a resposta traz `sandboxResetToken`).
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
-11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **89 paths / 118 operações / 45 schemas / 17 tags** atuais.
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **94 paths / 123 operações / 48 schemas / 17 tags** atuais.
 12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'`, gerar checkout via `POST /tournaments/:id/participants/entry-checkout` e confirmar via webhook `entry_*` ou botão do organizador (`confirm-payment`).
 13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
 14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.
@@ -1414,4 +1511,7 @@ Para painéis de backoffice (`user.role === 'admin'`):
 18. **Perfil público, Rankings & Correção de placar:** definir `username` em `/users/me`, abrir `/u/[username]` (SSR sem `email`), exibir `/rankings` com filtros por jogo/categoria e botão *"Corrigir placar"* (`PATCH /tournaments/:id/matches/:matchId/result`) para o organizador.
 19. **Cupons promocionais:** adicionar campo de cupom na tela de planos chamando `GET /billing/coupons/validate?code=...&planId=...` para mostrar o desconto antes de enviar `couponCode` no `POST /billing/checkout`.
 20. **Check-in pré-torneio & Notificação de início:** exibir botão *"Fazer check-in"* (`POST /tournaments/:id/participants/check-in`) para participantes confirmados e verificar chegada da notificação `tournament_started` ao iniciar o campeonato.
-21. **Dashboard Activity Feed & Backoffice Audit:** consumir `GET /users/me/activity` no dashboard do usuário e `GET /audit-logs` + `/billing/admin/coupons` no painel Admin.
+21. **Dashboard Activity Feed & Backoffice Audit:** consumir `GET /users/me/activity` no dashboard do usuário e `GET /audit-logs` + `/billing/admin/coupons` + `POST /billing/admin/reconcile` no painel Admin.
+22. **Construtor de Regras Estruturadas:** substituir qualquer textarea JSON no cadastro de Jogos (`rules`) e Torneios (`customRules`) pelo `<RuleBuilder>` alimentado por `GET /games/rule-types` (`number`, `text`, `boolean`, `list`).
+23. **Enterprise sob Demanda:** exibir `"Sob consulta"` + botão **"Falar com vendas"** no card Enterprise enviando para `POST /plans/enterprise-inquiry` (e painel Admin em `/plans/admin/enterprise-inquiries`).
+24. **Cancelamento & Reativação:** usar `cancellationOptions` de `GET /billing/subscription` para exibir escolha entre `end_of_period` e `immediate`, checkbox de reembolso nos primeiros 7 dias (`withinRefundWindow`), motivos de cancelamento e botão **"Desfazer cancelamento"** (`POST /billing/subscription/reactivate`).

@@ -13,7 +13,7 @@ npm run contracts:generate
 ```
 
 - **Especificação OpenAPI:** [docs/openapi.json](../openapi.json) (também servida ao vivo em `GET /api-json` e Swagger UI em `GET /api` quando `SWAGGER_ENABLED=true`).
-- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts) (**89 paths**, **118 operações**, **45 schemas**, **17 tags**).
+- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts) (**94 paths**, **123 operações**, **48 schemas**, **17 tags**).
 - **Guia legível para o front:** [docs/FRONTEND_LAUNCH_GUIDE.md](../FRONTEND_LAUNCH_GUIDE.md).
 
 ## 2. Padrões Transversais de Contrato
@@ -45,13 +45,16 @@ npm run contracts:generate
 - `GET /users` (`FilterUsersQueryDto`: `role`, `plan`, `search`, `sortBy`, `sortOrder`, `page`, `limit`), `POST /users`, `PATCH /users/:id`, `PATCH /users/:id/plan`, `DELETE /users/:id` *(Admin)*
 
 ### Plans (`/plans`)
-- `GET /plans`, `GET /plans/compare`, `GET /plans/:id` *(Público)*
+- `GET /plans`, `GET /plans/compare` (ordenado por `displayOrder` com `priceDisplay`, `pricingModel`, `platformFeePercent`, `contactSales`), `GET /plans/:id` *(Público)*
 - `GET /plans/my-plan`, `GET /plans/upgrade-options` *(JWT)*
+- `POST /plans/enterprise-inquiry` *(Público ou JWT opcional, 5 req/min — negociação sob demanda)*
+- `GET /plans/admin/enterprise-inquiries`, `PATCH /plans/admin/enterprise-inquiries/:id` *(Admin)*
 
 ### Games (`/games`)
+- `GET /games/rule-types` *(Público — catálogo dos 4 tipos estruturados: `number`, `text`, `boolean`, `list`)*
 - `GET /games` (`FilterGamesQueryDto`: `category`, `scoringType`, `search`, `sortBy`, `sortOrder`, `page`, `limit`) *(Público)*
-- `GET /games/:id` *(Público)*
-- `POST /games` *(JWT)*
+- `GET /games/:id` *(Público — retorna `rules` como `StructuredRule[]`)*
+- `POST /games` *(JWT — `rules?: StructuredRuleDto[]`)*
 - `PATCH /games/:id`, `DELETE /games/:id` *(JWT — criador ou Admin)*
 
 ### Library (`/library`)
@@ -80,9 +83,10 @@ npm run contracts:generate
 - `POST /ads`, `GET /ads`, `GET /ads/:id`, `GET /ads/:id/metrics`, `PATCH /ads/:id`, `DELETE /ads/:id` *(Admin)*
 
 ### Billing (`/billing`)
-- `POST /billing/checkout` (`{ planId: 'basic' | 'pro' }`) *(JWT — cria sessão Mercado Pago ou sandbox)*
-- `GET /billing/subscription` *(JWT — assinatura atual + histórico)*
-- `POST /billing/subscription/cancel` (`{ immediate?: boolean }`) *(JWT)*
+- `POST /billing/checkout` (`{ planId: 'basic' | 'pro', couponCode? }`) *(JWT — cria sessão Mercado Pago ou sandbox; `enterprise` retorna `400`)*
+- `GET /billing/subscription` *(JWT — assinatura atual + histórico + `cancellationOptions` com janela de 7 dias CDC)*
+- `POST /billing/subscription/cancel` (`{ mode?: 'end_of_period' | 'immediate', immediate?, reason?, feedback?, requestRefund? }`) *(JWT)*
+- `POST /billing/subscription/reactivate` *(JWT — desfaz `cancelAtPeriodEnd` no ciclo vigente)*
 - `POST /billing/sandbox/confirm/:subscriptionId` *(JWT — somente fora de produção)*
 - `POST /billing/webhooks/mercadopago` *(Público, 60 req/min, idempotente + HMAC-SHA256 em produção)*
 - `GET /billing/admin/subscriptions` *(Admin — paginado)*

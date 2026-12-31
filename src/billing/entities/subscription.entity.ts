@@ -87,6 +87,15 @@ export class Subscription {
   @Column({ type: 'timestamp', nullable: true })
   cancelledAt: Date | null;
 
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  cancellationReason: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  cancellationFeedback: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  refundRequested: boolean;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 

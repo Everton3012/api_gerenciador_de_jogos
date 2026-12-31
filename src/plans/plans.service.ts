@@ -3,25 +3,62 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, MoreThanOrEqual, Repository } from 'typeorm';
+import { DataSource, IsNull, MoreThanOrEqual, Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
-import { Plan } from './entities/plan.entity';
+import { AuditService } from '../audit/audit.service';
+import {
+  buildPaginatedResult,
+  type PaginatedResult,
+} from '../common/dto/pagination-query.dto';
+import { MailService } from '../common/mail/mail.service';
+import { Plan, type PlanPricingModel } from './entities/plan.entity';
+import {
+  EnterpriseInquiry,
+  EnterpriseInquiryStatus,
+} from './entities/enterprise-inquiry.entity';
+import type { CreateEnterpriseInquiryDto } from './dto/create-enterprise-inquiry.dto';
+import type { FilterEnterpriseInquiriesQueryDto } from './dto/filter-enterprise-inquiries-query.dto';
+import type { UpdateEnterpriseInquiryDto } from './dto/update-enterprise-inquiry.dto';
 import { User } from '../users/entities/user.entity';
 import { Match } from '../matches/entities/match.entity';
 import { Tournament } from '../tournaments/entities/tournament.entity';
 import { UserPlan } from '../users/enums';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
 
+export interface EnterpriseContactInfo {
+  inquiryEndpoint: string;
+  email: string | null;
+  whatsappUrl: string | null;
+  note: string;
+}
+
 export interface PlanComparisonItem {
   id: string;
   name: string;
+  description: string | null;
   price: number;
+  currency: string;
+  pricingModel: PlanPricingModel;
+  priceDisplay: string;
+  billingCycle: 'monthly' | 'custom' | null;
+  platformFeePercent: number;
+  isEnterprise: boolean;
+  contactRequired: boolean;
+  contactSales: EnterpriseContactInfo | null;
   features: Plan['features'];
   recommended: boolean;
+}
+
+export interface EnterpriseInquiryCreatedResponse {
+  id: string;
+  status: EnterpriseInquiryStatus;
+  message: string;
 }
 
 @Injectable()
@@ -37,6 +74,10 @@ export class PlansService {
     private readonly tournamentsRepository: Repository<Tournament>,
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Optional() private readonly dataSource?: DataSource,
+    @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly mailService?: MailService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async findAll(): Promise<Plan[]> {
@@ -49,7 +90,7 @@ export class PlansService {
 
     const plans = await this.plansRepository.find({
       where: { isActive: true },
-      order: { price: 'ASC' },
+      order: { displayOrder: 'ASC', price: 'ASC' },
     });
 
     await this.cacheManager.set(
@@ -309,14 +350,46 @@ export class PlansService {
     }
 
     const plans = await this.findAll();
+    const salesEmail =
+      this.configService?.get<string>('SALES_EMAIL')?.trim() || null;
+    const salesWhatsappUrl =
+      this.configService?.get<string>('SALES_WHATSAPP_URL')?.trim() || null;
 
-    const comparison: PlanComparisonItem[] = plans.map((plan) => ({
-      id: plan.id,
-      name: plan.name,
-      price: plan.price,
-      features: plan.features,
-      recommended: plan.id === String(UserPlan.PRO),
-    }));
+    const comparison: PlanComparisonItem[] = plans.map((plan) => {
+      const pricingModel: PlanPricingModel = plan.isEnterprise
+        ? 'custom'
+        : (plan.pricingModel ?? (plan.price === 0 ? 'free' : 'fixed'));
+
+      return {
+        id: plan.id,
+        name: plan.name,
+        description: plan.description ?? null,
+        price: plan.price,
+        currency: plan.currency ?? 'BRL',
+        pricingModel,
+        priceDisplay: this.formatPriceDisplay(plan, pricingModel),
+        billingCycle:
+          pricingModel === 'free'
+            ? null
+            : pricingModel === 'custom'
+              ? 'custom'
+              : 'monthly',
+        platformFeePercent:
+          plan.platformFeePercent ?? this.defaultFeePercent(plan.id),
+        isEnterprise: plan.isEnterprise,
+        contactRequired: plan.isEnterprise,
+        contactSales: plan.isEnterprise
+          ? {
+              inquiryEndpoint: '/plans/enterprise-inquiry',
+              email: salesEmail,
+              whatsappUrl: salesWhatsappUrl,
+              note: 'Contratado sob demanda mediante contato e negociação personalizada de campeonatos e taxas.',
+            }
+          : null,
+        features: plan.features,
+        recommended: plan.id === String(UserPlan.PRO),
+      };
+    });
 
     await this.cacheManager.set(
       CACHE_KEYS.PLANS_COMPARE,
@@ -324,6 +397,150 @@ export class PlansService {
       CACHE_TTL_MS.PLANS_CATALOG,
     );
     return comparison;
+  }
+
+  async createEnterpriseInquiry(
+    dto: CreateEnterpriseInquiryDto,
+    currentUser: User | null,
+    lang?: string,
+  ): Promise<EnterpriseInquiryCreatedResponse> {
+    if (!this.dataSource) {
+      throw new NotFoundException('Enterprise inquiry repository unavailable');
+    }
+
+    const repo = this.dataSource.getRepository(EnterpriseInquiry);
+    const inquiry = repo.create({
+      userId: currentUser?.id ?? null,
+      name: dto.name.trim(),
+      email: dto.email.trim().toLowerCase(),
+      phone: dto.phone?.trim() ?? null,
+      organization: dto.organization?.trim() ?? null,
+      expectedTournamentsPerMonth: dto.expectedTournamentsPerMonth ?? null,
+      expectedParticipants: dto.expectedParticipants ?? null,
+      preferredGames: dto.preferredGames?.trim() ?? null,
+      budgetNotes: dto.budgetNotes?.trim() ?? null,
+      message: dto.message.trim(),
+      status: EnterpriseInquiryStatus.NEW,
+    });
+
+    const saved = await repo.save(inquiry);
+
+    await this.mailService
+      ?.sendEnterpriseInquiryEmail({
+        name: saved.name,
+        email: saved.email,
+        phone: saved.phone,
+        organization: saved.organization,
+        expectedTournamentsPerMonth: saved.expectedTournamentsPerMonth,
+        expectedParticipants: saved.expectedParticipants,
+        message: saved.message,
+      })
+      .catch(() => {});
+
+    await this.auditService?.log({
+      actorId: currentUser?.id ?? null,
+      action: 'plans.enterprise_inquiry_created',
+      resourceType: 'enterprise_inquiry',
+      resourceId: saved.id,
+      metadata: {
+        email: saved.email,
+        organization: saved.organization,
+      },
+    });
+
+    return {
+      id: saved.id,
+      status: saved.status,
+      message: this.i18n.translate('plans.ENTERPRISE_INQUIRY_RECEIVED', {
+        lang,
+      }),
+    };
+  }
+
+  async findEnterpriseInquiriesAdmin(
+    filter: FilterEnterpriseInquiriesQueryDto = {},
+  ): Promise<PaginatedResult<EnterpriseInquiry>> {
+    if (!this.dataSource) {
+      return buildPaginatedResult([], 0, 1, 20);
+    }
+
+    const page = filter.page ?? 1;
+    const limit = filter.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const where = filter.status ? { status: filter.status } : {};
+    const [items, total] = await this.dataSource
+      .getRepository(EnterpriseInquiry)
+      .findAndCount({
+        where,
+        order: { createdAt: 'DESC' },
+        skip,
+        take: limit,
+      });
+
+    return buildPaginatedResult(items, total, page, limit);
+  }
+
+  async updateEnterpriseInquiryAdmin(
+    id: string,
+    dto: UpdateEnterpriseInquiryDto,
+    actorId: string,
+    lang?: string,
+  ): Promise<EnterpriseInquiry> {
+    if (!this.dataSource) {
+      throw new NotFoundException(
+        this.i18n.translate('plans.ENTERPRISE_INQUIRY_NOT_FOUND', { lang }),
+      );
+    }
+
+    const repo = this.dataSource.getRepository(EnterpriseInquiry);
+    const inquiry = await repo.findOne({ where: { id } });
+    if (!inquiry) {
+      throw new NotFoundException(
+        this.i18n.translate('plans.ENTERPRISE_INQUIRY_NOT_FOUND', { lang }),
+      );
+    }
+
+    if (dto.status !== undefined) {
+      inquiry.status = dto.status;
+    }
+    if (dto.adminNotes !== undefined) {
+      inquiry.adminNotes = dto.adminNotes.trim();
+    }
+
+    const saved = await repo.save(inquiry);
+    await this.auditService?.log({
+      actorId,
+      action: 'plans.enterprise_inquiry_updated',
+      resourceType: 'enterprise_inquiry',
+      resourceId: saved.id,
+      metadata: { status: saved.status },
+    });
+    return saved;
+  }
+
+  private formatPriceDisplay(plan: Plan, model: PlanPricingModel): string {
+    if (model === 'custom' || plan.isEnterprise) {
+      return 'Sob consulta';
+    }
+    if (model === 'free' || plan.price <= 0) {
+      return 'Grátis';
+    }
+    const formatted = (plan.price / 100).toFixed(2).replace('.', ',');
+    return `R$ ${formatted}/mês`;
+  }
+
+  private defaultFeePercent(planId: string): number {
+    switch (planId) {
+      case String(UserPlan.ENTERPRISE):
+        return 0;
+      case String(UserPlan.PRO):
+        return 5;
+      case String(UserPlan.BASIC):
+        return 8;
+      default:
+        return 10;
+    }
   }
 
   async getUpgradeOptions(userId: string, lang?: string): Promise<Plan[]> {

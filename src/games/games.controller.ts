@@ -56,6 +56,16 @@ export class GamesController {
     return this.gamesService.findAll(query);
   }
 
+  @Get('rule-types')
+  @ApiOperation({
+    summary:
+      'Listar os tipos de regras estruturadas suportados (number, text, boolean, list) para o construtor do frontend',
+  })
+  @ApiResponse({ status: 200, description: 'Tipos de regras disponíveis' })
+  getRuleTypes() {
+    return this.gamesService.getRuleTypes();
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Obter detalhes de um jogo' })
   @ApiResponse({ status: 200, description: 'Detalhes do jogo' })

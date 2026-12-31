@@ -15,7 +15,12 @@ import { UserPlan, UserProvider, UserRole } from '../users/enums';
 import { BillingService } from './billing.service';
 import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
 import { Subscription } from './entities/subscription.entity';
-import { BillingProvider, SubscriptionStatus } from './enums';
+import {
+  BillingProvider,
+  CancellationMode,
+  CancellationReason,
+  SubscriptionStatus,
+} from './enums';
 import { MercadoPagoProvider } from './providers/mercado-pago.provider';
 import { TicketStatus } from '../tickets/enums/ticket-status.enum';
 
@@ -106,7 +111,7 @@ describe('BillingService & MercadoPagoProvider', () => {
       findOne: jest.fn().mockResolvedValue({
         id: 'pro',
         name: 'Pro',
-        price: 3990,
+        price: 5990,
         currency: 'BRL',
         isEnterprise: false,
       }),
@@ -170,7 +175,7 @@ describe('BillingService & MercadoPagoProvider', () => {
 
     expect(result.isSandbox).toBe(true);
     expect(result.planId).toBe('pro');
-    expect(result.amountCents).toBe(3990);
+    expect(result.amountCents).toBe(5990);
     expect(result.status).toBe(SubscriptionStatus.PENDING);
     expect(result.checkoutUrl).toContain(
       'http://localhost:3001/billing/checkout',
@@ -344,17 +349,17 @@ describe('BillingService & MercadoPagoProvider', () => {
     expect(preview).toMatchObject({
       valid: true,
       code: 'LANCAMENTO20',
-      originalAmountCents: 3990,
-      discountCents: 798,
-      finalAmountCents: 3192,
+      originalAmountCents: 5990,
+      discountCents: 1198,
+      finalAmountCents: 4792,
     });
 
     const checkout = await service.createCheckout(makeUser(), {
       planId: 'pro',
       couponCode: 'LANCAMENTO20',
     });
-    expect(checkout.amountCents).toBe(3192);
-    expect(checkout.discountCents).toBe(798);
+    expect(checkout.amountCents).toBe(4792);
+    expect(checkout.discountCents).toBe(1198);
     expect(checkout.couponCode).toBe('LANCAMENTO20');
   });
 
@@ -523,5 +528,94 @@ describe('BillingService & MercadoPagoProvider', () => {
       CACHE_KEYS.USER_PLAN('u-exp'),
     );
     expect(batchQb.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects Enterprise direct checkout with contact-sales error message', async () => {
+    plansService.findOne.mockResolvedValueOnce({
+      id: 'enterprise',
+      name: 'Enterprise',
+      price: 0,
+      currency: 'BRL',
+      isEnterprise: true,
+    });
+
+    await expect(
+      service.createCheckout(makeUser(), { planId: 'enterprise' }),
+    ).rejects.toThrow('billing.ENTERPRISE_REQUIRES_CONTACT');
+  });
+
+  it('supports end_of_period cancellation with reason, 7-day refund window, and reactivation', async () => {
+    const user = makeUser();
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + 25 * 24 * 60 * 60 * 1000);
+
+    subscriptionsRepo.find.mockResolvedValueOnce([
+      {
+        id: 'sub-1',
+        userId: user.id,
+        planId: 'pro',
+        status: SubscriptionStatus.ACTIVE,
+        cancelAtPeriodEnd: false,
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+      },
+    ]);
+
+    const subInfo = await service.getMySubscription(user.id);
+    expect(subInfo.cancellationOptions.canCancel).toBe(true);
+    expect(subInfo.cancellationOptions.canReactivate).toBe(false);
+    expect(subInfo.cancellationOptions.withinRefundWindow).toBe(true);
+
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-1',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+    });
+
+    const scheduled = await service.cancelMySubscription(user, {
+      mode: CancellationMode.END_OF_PERIOD,
+      reason: CancellationReason.TEMPORARY_PAUSE,
+      feedback: 'Volto no próximo trimestre',
+    });
+    expect(scheduled.mode).toBe(CancellationMode.END_OF_PERIOD);
+    expect(scheduled.cancelAtPeriodEnd).toBe(true);
+    expect(scheduled.cancellationReason).toBe(
+      CancellationReason.TEMPORARY_PAUSE,
+    );
+    expect(scheduled.refundEligible).toBe(true);
+
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-old',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
+      currentPeriodEnd: periodEnd,
+    });
+    await expect(
+      service.cancelMySubscription(user, {
+        mode: CancellationMode.IMMEDIATE,
+        requestRefund: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-1',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: true,
+      currentPeriodEnd: periodEnd,
+      cancellationReason: CancellationReason.TEMPORARY_PAUSE,
+      cancellationFeedback: 'Volto no próximo trimestre',
+    });
+    const reactivated = await service.reactivateMySubscription(user);
+    expect(reactivated.cancelAtPeriodEnd).toBe(false);
+    expect(reactivated.cancellationReason).toBeNull();
   });
 });

@@ -9,5 +9,8 @@
   "COUPON_LIMIT_REACHED": "This promo coupon has reached its usage limit",
   "COUPON_NOT_APPLICABLE": "This promo coupon is not applicable to the selected plan",
   "COUPON_CODE_EXISTS": "A promo coupon with this code already exists",
-  "INVALID_COUPON_DISCOUNT": "Provide either discountPercent or discountCents for the coupon"
+  "INVALID_COUPON_DISCOUNT": "Provide either discountPercent or discountCents for the coupon",
+  "ENTERPRISE_REQUIRES_CONTACT": "The Enterprise plan is contracted on demand via sales negotiation. Submit an inquiry at /plans/enterprise-inquiry.",
+  "REFUND_WINDOW_EXPIRED": "Full refund is only available for immediate cancellation within 7 calendar days of activation",
+  "CANNOT_REACTIVATE_SUBSCRIPTION": "There is no scheduled cancellation eligible for reactivation in the current period"
 }

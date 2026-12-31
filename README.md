@@ -12,16 +12,16 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 
 ---
 
-## 📋 Módulos Implementados (17 domínios, 89 rotas OpenAPI)
+## 📋 Módulos Implementados (17 domínios, 94 rotas OpenAPI)
 
 ### Core & Autenticação
 - **`health`**: metadata da API (`GET /`) e verificação real do PostgreSQL (`GET /health`, `@SkipThrottle()`).
 - **`auth`**: cadastro, login local, JWT `access_token` (`15m`) + `refresh_token` (`30d`, rotação e revogação), recuperação de senha one-time (`/auth/forgot-password`, `/auth/reset-password` com token SHA-256 + envio plugável via Resend), **OAuth2 opcional** (Google, Facebook e Discord via código one-time `/auth/oauth/exchange`) e RBAC (`RolesGuard` + `@Roles()`).
 - **`users`**: perfil autenticado (`/users/me` com `UpdateProfileDto` bloqueando mass assignment e URLs `javascript:` em `avatarUrl`), perfil gamer público (`/users/public/:username` sem dados privados), linha do tempo unificada (`/users/me/activity`), troca de senha, administração de usuários/planos (Admin) e soft delete.
-- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação, upgrade options, limites mensais reais (`matchesThisMonth`, `tournamentsThisMonth`) e feature flags (`adFree`, `customSponsors`, `knockoutMode`, `advancedStats`, `teamManagement`, `prioritySupport`).
+- **`plans`**: catálogo SaaS ordenado comercialmente (`free`, `basic` R$ 24,90, `pro` R$ 59,90, `enterprise` sob consulta), taxas escalonadas (`10%`/`8%`/`5%`/`0%`), fluxo de contato/negociação Enterprise sob demanda (`POST /plans/enterprise-inquiry` + gestão Admin de leads), comparação, limites mensais reais e feature flags (`adFree`, `customSponsors`, `knockoutMode`, `advancedStats`, `teamManagement`, `prioritySupport`).
 
 ### Jogos, Biblioteca & Comunidade
-- **`games`**: catálogo global/CRUD multi-modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação (`points`, `goals`, `rounds`, `sets`, `win_loss`), regras em `jsonb`, busca/filtros/ordenação e 5 jogos seedados.
+- **`games`**: catálogo global/CRUD multi-modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação (`points`, `goals`, `rounds`, `sets`, `win_loss`), **regras estruturadas** (`type`: `number`|`text`|`boolean`|`list`, `name`, `rule`, `unit?`, `description?` + `GET /games/rule-types`), busca/filtros/ordenação e 5 jogos seedados.
 - **`library`**: biblioteca pessoal (`user_games`) isolada por `userId` + histórico de sessões (`/library/:id/sessions` atualizando `playtimeMinutes` em transação).
 - **`collections`**: listas/coleções personalizadas (privadas e públicas `/collections/public`) de jogos da comunidade.
 - **`matches`**: criação de partidas com validação de regras e limite de plano, códigos de convite (`MCH-*`, `/matches/join/:inviteCode`), máquina de estados, formação de equipes manual ou aleatória determinística (`seed`) e registro de placar transacional.
@@ -33,7 +33,7 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 
 ### Monetização, Auditoria & E-mail
 - **`ads`**: configuração Google AdSense (`GET /ads/config` respeitando `adFree`), entrega de banners diretos por slot/categoria (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + CTR (Admin).
-- **`billing`**: assinaturas Mercado Pago (sandbox e produção REST com timeout `10s`), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`, rollback atômico em falha), **webhook unificado e idempotente** com HMAC-SHA256 (`sub_*`, `tkt_*` com liberação de estoque e proteção de `checked_in`, `entry_*`), reconciliação periódica + endpoint Admin `POST /billing/admin/reconcile` (expira assinaturas canceladas e libera ingressos pendentes abandonados após 30 min).
+- **`billing`**: assinaturas Mercado Pago (sandbox e produção REST com timeout `10s`), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`, rollback atômico em falha), **cancelamento com modos `end_of_period`/`immediate`, motivos, janela de reembolso 7 dias (CDC) e reativação (`POST /billing/subscription/reactivate`)**, **webhook unificado e idempotente** com HMAC-SHA256 (`sub_*`, `tkt_*` com liberação de estoque e proteção de `checked_in`, `entry_*`), reconciliação periódica + endpoint Admin `POST /billing/admin/reconcile`.
 - **`tickets`**: lotes e venda de ingressos para campeonatos com reserva atômica de estoque, checkout fora de lock de banco com compensação automática em erro, código único para QR Code (`TKT-*`), check-in atômico (`409` em duplicidade) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`).
 - **`audit`**: trilha de auditoria financeira e administrativa (`audit_logs`, `GET /audit-logs` Admin).
 - **`common/mail`**: envio transacional plugável via Resend API (com fallback seguro em sandbox).
@@ -47,7 +47,7 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 - Validação rigorosa de variáveis de ambiente no boot (`src/config/env.validation.ts`): bloqueia placeholders `change-me`, exige segredos JWT distintos >= 32 chars, proíbe `BILLING_SANDBOX_MODE=true` em produção e exige `MERCADO_PAGO_WEBHOOK_SECRET` quando o token live está configurado.
 - `ValidationPipe` estrito (`whitelist`, `forbidNonWhitelisted`, `transform`), `ParseUUIDPipe`, `@IsUrl({ protocols: ['http', 'https'] })` contra XSS em URLs de avatar/banners/patrocinadores.
 - Mascaramento automático de query params sensíveis (`token`, `code`, `password`, `secret`) em logs HTTP e respostas de erro, `X-Request-Id` em toda requisição e `AllExceptionsFilter` mapeando códigos PostgreSQL (`23505`, `22P02`, `23503`, `22001`, `23514`).
-- `synchronize: false` em todos os ambientes, 16 migrações versionadas, pool PostgreSQL configurável (`DATABASE_POOL_MAX`, TLS opcional `DATABASE_SSL_REJECT_UNAUTHORIZED`) e `Dockerfile` multi-stage não-root com `.dockerignore` e `HEALTHCHECK`.
+- `synchronize: false` em todos os ambientes, 17 migrações versionadas, pool PostgreSQL configurável (`DATABASE_POOL_MAX`, TLS opcional `DATABASE_SSL_REJECT_UNAUTHORIZED`) e `Dockerfile` multi-stage não-root com `.dockerignore` e `HEALTHCHECK`.
 
 ---
 

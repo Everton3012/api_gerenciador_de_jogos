@@ -1,9 +1,11 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 import { I18nService } from 'nestjs-i18n';
-import type { Repository } from 'typeorm';
+import type { ConfigService } from '@nestjs/config';
+import type { DataSource, Repository } from 'typeorm';
 import { PlansService } from './plans.service';
 import type { Plan } from './entities/plan.entity';
+import { EnterpriseInquiryStatus } from './entities/enterprise-inquiry.entity';
 import type { User } from '../users/entities/user.entity';
 import type { Match } from '../matches/entities/match.entity';
 import type { Tournament } from '../tournaments/entities/tournament.entity';
@@ -22,8 +24,12 @@ describe('PlansService', () => {
   const freePlan: Plan = {
     id: UserPlan.FREE,
     name: 'Free',
+    description: 'Plano gratuito',
     price: 0,
     currency: 'BRL',
+    pricingModel: 'free',
+    displayOrder: 1,
+    platformFeePercent: 10,
     features: {
       maxMatchesPerMonth: 10,
       maxTournamentsPerMonth: 1,
@@ -42,7 +48,11 @@ describe('PlansService', () => {
     ...freePlan,
     id: UserPlan.PRO,
     name: 'Pro',
-    price: 3990,
+    description: 'Para organizadores',
+    price: 5990,
+    pricingModel: 'fixed',
+    displayOrder: 3,
+    platformFeePercent: 5,
     features: {
       maxMatchesPerMonth: null,
       maxTournamentsPerMonth: null,
@@ -50,6 +60,22 @@ describe('PlansService', () => {
       knockoutMode: true,
       teamManagement: true,
       prioritySupport: false,
+    },
+  };
+
+  const enterprisePlan: Plan = {
+    ...proPlan,
+    id: UserPlan.ENTERPRISE,
+    name: 'Enterprise',
+    description: 'Negociação sob demanda para campeonatos',
+    price: 0,
+    pricingModel: 'custom',
+    displayOrder: 4,
+    platformFeePercent: 0,
+    isEnterprise: true,
+    features: {
+      ...proPlan.features,
+      prioritySupport: true,
     },
   };
 
@@ -127,16 +153,87 @@ describe('PlansService', () => {
     expect(tournamentsRepo.count).toHaveBeenCalledTimes(1);
   });
 
-  it('marks Pro plan as recommended in comparePlans', async () => {
-    plansRepo.find.mockResolvedValue([freePlan, proPlan]);
+  it('marks Pro plan as recommended and formats Enterprise as custom on-demand in comparePlans', async () => {
+    plansRepo.find.mockResolvedValue([freePlan, proPlan, enterprisePlan]);
     const comparison = await service.comparePlans();
 
-    expect(
-      comparison.find((p) => p.id === String(UserPlan.PRO))?.recommended,
-    ).toBe(true);
-    expect(
-      comparison.find((p) => p.id === String(UserPlan.FREE))?.recommended,
-    ).toBe(false);
+    const pro = comparison.find((p) => p.id === String(UserPlan.PRO));
+    const ent = comparison.find((p) => p.id === String(UserPlan.ENTERPRISE));
+
+    expect(pro?.recommended).toBe(true);
+    expect(pro?.priceDisplay).toBe('R$ 59,90/mês');
+    expect(ent?.pricingModel).toBe('custom');
+    expect(ent?.priceDisplay).toBe('Sob consulta');
+    expect(ent?.contactRequired).toBe(true);
+    expect(ent?.contactSales?.inquiryEndpoint).toBe(
+      '/plans/enterprise-inquiry',
+    );
+  });
+
+  it('creates and updates on-demand Enterprise inquiries', async () => {
+    const inquiryRepo = {
+      create: jest.fn((data) => ({ ...data })),
+      save: jest.fn(async (data) => ({ id: data.id ?? 'inq-1', ...data })),
+      findOne: jest.fn(),
+      findAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+    const dataSource = {
+      getRepository: jest.fn(() => inquiryRepo),
+    };
+    const configService = {
+      get: jest.fn(() => 'vendas@exemplo.com'),
+    };
+    const mailService = {
+      sendEnterpriseInquiryEmail: jest.fn().mockResolvedValue({
+        delivered: false,
+        provider: 'sandbox',
+      }),
+    };
+    const auditService = { log: jest.fn().mockResolvedValue(undefined) };
+
+    const fullService = new PlansService(
+      plansRepo as unknown as Repository<Plan>,
+      usersRepo as unknown as Repository<User>,
+      matchesRepo as unknown as Repository<Match>,
+      tournamentsRepo as unknown as Repository<Tournament>,
+      i18n as unknown as I18nService,
+      cacheManager as unknown as Cache,
+      dataSource as unknown as DataSource,
+      configService as unknown as ConfigService,
+      mailService as never,
+      auditService as never,
+    );
+
+    const created = await fullService.createEnterpriseInquiry(
+      {
+        name: 'Maria',
+        email: 'MARIA@Arena.com',
+        organization: 'Arena SP',
+        expectedTournamentsPerMonth: 8,
+        message: 'Queremos negociar campeonatos mensais sob demanda.',
+      },
+      null,
+    );
+
+    expect(created.id).toBe('inq-1');
+    expect(created.status).toBe(EnterpriseInquiryStatus.NEW);
+    expect(mailService.sendEnterpriseInquiryEmail).toHaveBeenCalled();
+
+    inquiryRepo.findOne.mockResolvedValueOnce({
+      id: 'inq-1',
+      status: EnterpriseInquiryStatus.NEW,
+      adminNotes: null,
+    });
+    const updated = await fullService.updateEnterpriseInquiryAdmin(
+      'inq-1',
+      {
+        status: EnterpriseInquiryStatus.NEGOTIATING,
+        adminNotes: 'Proposta enviada',
+      },
+      'admin-1',
+    );
+    expect(updated.status).toBe(EnterpriseInquiryStatus.NEGOTIATING);
+    expect(updated.adminNotes).toBe('Proposta enviada');
   });
 
   it('returns only higher-tier plans in getUpgradeOptions', async () => {

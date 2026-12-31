@@ -39,6 +39,7 @@ import { NotificationType } from '../notifications/enums/notification-type.enum'
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlansService } from '../plans/plans.service';
 import { CACHE_KEYS, CACHE_TTL_MS } from '../common/constants/cache.constants';
+import { normalizeStructuredRules } from '../common/dto/structured-rule.dto';
 import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
 import { generateCode } from '../common/utils/string.util';
 import {
@@ -141,7 +142,9 @@ export class TournamentsService {
 
     const entryFeeCents = dto.entryFeeCents ?? 0;
     const ownerPlan = await this.plansService.getUserPlan(currentUser.id, lang);
-    const platformFeePercent = this.resolvePlatformFeePercent(ownerPlan.id);
+    const platformFeePercent =
+      ownerPlan.platformFeePercent ??
+      this.resolvePlatformFeePercent(ownerPlan.id);
 
     const tournament = this.tournamentsRepository.create({
       name: dto.name.trim(),
@@ -156,6 +159,7 @@ export class TournamentsService {
       startDate: dto.startDate ? new Date(dto.startDate) : null,
       endDate: dto.endDate ? new Date(dto.endDate) : null,
       sponsors: dto.sponsors ?? null,
+      customRules: normalizeStructuredRules(dto.customRules),
       entryFeeCents,
       platformFeePercent,
       inviteCode: generateCode('TRN', 3),
@@ -313,6 +317,10 @@ export class TournamentsService {
       endDate:
         dto.endDate !== undefined ? new Date(dto.endDate) : tournament.endDate,
       sponsors: dto.sponsors !== undefined ? dto.sponsors : tournament.sponsors,
+      customRules:
+        dto.customRules !== undefined
+          ? normalizeStructuredRules(dto.customRules)
+          : tournament.customRules,
       entryFeeCents:
         dto.entryFeeCents !== undefined
           ? dto.entryFeeCents
@@ -1133,6 +1141,8 @@ export class TournamentsService {
         return 0;
       case String(UserPlan.PRO):
         return 5;
+      case String(UserPlan.BASIC):
+        return 8;
       default:
         return 10;
     }

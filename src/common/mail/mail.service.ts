@@ -63,6 +63,78 @@ export class MailService {
     );
   }
 
+  async sendSubscriptionCancelledEmail(
+    toEmail: string,
+    planName: string,
+    immediate: boolean,
+    effectiveAt: Date | null,
+    refundRequested: boolean,
+  ): Promise<SendMailResult> {
+    const safePlan = escapeHtml(planName);
+    const effectiveLabel = effectiveAt
+      ? effectiveAt.toLocaleDateString('pt-BR')
+      : 'imediato';
+    const body = immediate
+      ? `<p>Sua assinatura do plano <strong>${safePlan}</strong> foi cancelada com efeito imediato.</p>${refundRequested ? '<p>Sua solicitação de reembolso dentro do prazo legal de 7 dias foi registrada e será processada pela equipe financeira.</p>' : ''}`
+      : `<p>O cancelamento da sua assinatura do plano <strong>${safePlan}</strong> foi agendado para o fim do período atual (<strong>${escapeHtml(effectiveLabel)}</strong>).</p><p>Você continua com todos os benefícios até essa data e pode reativar quando quiser no painel de assinatura.</p>`;
+
+    return this.sendEmail(
+      toEmail,
+      `Cancelamento de assinatura (${safePlan}) — Gerenciador de Jogos`,
+      body,
+      'subscription-cancelled',
+    );
+  }
+
+  async sendEnterpriseInquiryEmail(input: {
+    name: string;
+    email: string;
+    phone?: string | null;
+    organization?: string | null;
+    expectedTournamentsPerMonth?: number | null;
+    expectedParticipants?: number | null;
+    message: string;
+  }): Promise<SendMailResult> {
+    const salesEmail =
+      this.configService.get<string>('SALES_EMAIL')?.trim() ||
+      this.configService.get<string>('ADMIN_EMAIL')?.trim();
+
+    if (!salesEmail) {
+      this.logger.log(
+        `[MailService:sandbox] Enterprise inquiry received from ${input.email} (SALES_EMAIL not configured)`,
+      );
+      return { delivered: false, provider: 'sandbox' };
+    }
+
+    const html = [
+      '<h2>Nova solicitação comercial Enterprise (sob demanda)</h2>',
+      `<p><strong>Nome:</strong> ${escapeHtml(input.name)}</p>`,
+      `<p><strong>E-mail:</strong> ${escapeHtml(input.email)}</p>`,
+      input.phone
+        ? `<p><strong>Telefone:</strong> ${escapeHtml(input.phone)}</p>`
+        : '',
+      input.organization
+        ? `<p><strong>Organização:</strong> ${escapeHtml(input.organization)}</p>`
+        : '',
+      input.expectedTournamentsPerMonth
+        ? `<p><strong>Campeonatos/mês estimados:</strong> ${input.expectedTournamentsPerMonth}</p>`
+        : '',
+      input.expectedParticipants
+        ? `<p><strong>Participantes estimados:</strong> ${input.expectedParticipants}</p>`
+        : '',
+      `<p><strong>Mensagem:</strong><br/>${escapeHtml(input.message).replaceAll('\n', '<br/>')}</p>`,
+    ]
+      .filter(Boolean)
+      .join('');
+
+    return this.sendEmail(
+      salesEmail,
+      `[Enterprise] Nova negociação sob demanda — ${input.organization || input.name}`,
+      html,
+      'enterprise-inquiry',
+    );
+  }
+
   private async sendEmail(
     toEmail: string,
     subject: string,
