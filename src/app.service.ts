@@ -33,6 +33,7 @@ export class AppService {
       throw new ServiceUnavailableException({
         status: 'error',
         database: 'down',
+        message: 'Database unavailable',
         timestamp: new Date().toISOString(),
       });
     }

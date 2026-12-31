@@ -8,8 +8,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const useSsl = configService.get<string>('DATABASE_SSL') === 'true';
+        const rejectUnauthorized =
+          configService.get<string>('DATABASE_SSL_REJECT_UNAUTHORIZED') ===
+          'true';
         const migrationsRun =
           configService.get<string>('DATABASE_MIGRATIONS_RUN') === 'true';
+        const poolMax = Number(
+          configService.get<string>('DATABASE_POOL_MAX') ?? '10',
+        );
 
         return {
           type: 'postgres',
@@ -18,7 +24,12 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
           synchronize: false,
           migrations: ['dist/migrations/*.js'],
           migrationsRun,
-          ssl: useSsl ? { rejectUnauthorized: false } : false,
+          ssl: useSsl ? { rejectUnauthorized } : false,
+          extra: {
+            max: Number.isInteger(poolMax) && poolMax > 0 ? poolMax : 10,
+            idleTimeoutMillis: 30_000,
+            connectionTimeoutMillis: 10_000,
+          },
         };
       },
       inject: [ConfigService],

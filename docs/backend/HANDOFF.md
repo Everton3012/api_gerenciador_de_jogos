@@ -1,6 +1,6 @@
 # Handoff e Status de Lançamento — API Gerenciador de Jogos
 
-Este documento resume o estado completo do backend NestJS 12 após a execução da **Fase 0 (MVP)**, **Fase 1 (`ads` + `adFree` + Patrocinadores)** e **Fase 2 (`billing` com Mercado Pago em modo sandbox/produção)**.
+Este documento resume o estado completo do backend NestJS 12 pronto para lançamento em produção (MVP, monetização real, comunidade, auditoria, endurecimento de segurança e runbook de go-live).
 
 ---
 
@@ -97,19 +97,16 @@ ADSENSE_CLIENT_ID=ca-pub-...
 
 ---
 
-## 5. Pendências e Próximas Prioridades (Fases 3 e 4)
+## 5. Prontidão para Lançamento & Melhorias Pós-Launch
 
-- **Recuperação de senha (`POST /auth/forgot-password` e `/auth/reset-password`)**: endpoint já chamado pelo frontend Nuxt (requer provedor transacional como Resend/SMTP).
-- **Inscrição paga em torneios** (`entryFeeCents` + split/taxa da plataforma via Mercado Pago).
-- **Diferenciais de retenção e SEO (Fase 3)**:
-  - Convites por código/link (`inviteCode`) para partidas e torneios.
-  - Desempate por confronto direto, disputa de 3º lugar, correção segura de placar e check-in em torneios.
-  - Rankings públicos (`/rankings`) e perfil gamer compartilhável (`/u/:username`).
-  - Coleções customizadas (`/collections`) e histórico de sessões (`/library/:id/sessions`).
-- **Operação & Compliance (Fase 4)**:
-  - `AuditLog` de faturamento/admin, consentimento LGPD de cookies/anúncios no Nuxt, upload de mídia (Cloudflare R2/S3), Sentry, backup automático do PostgreSQL.
-  - Integração opcional com RAWG (capas/gêneros do catálogo) conforme `docs/backend/DOMAIN_MODEL.md`.
-- **Testes adicionais**: E2E dedicados para `/ads` e `/billing` e aumento de cobertura nos controllers.
-- **Scripts de migration**: `package.json` ainda aponta `migration:*` para `typeorm-ts-node-commonjs`; em Node 26/ESM recomenda-se usar `npx typeorm migration:run -d dist/config/typeorm.config.js` após `npm run build` (ou atualizar os scripts).
+### Concluído na revisão pré-lançamento (`2026-12-31`)
+- **Segurança e HTTP:** `TRUST_PROXY`, limite de body (`1mb`), `SWAGGER_ENABLED` desligado por padrão em produção, `@SkipThrottle()` em `/health`, mascaramento de query params sensíveis (`token`/`code`/`secret`) em logs e `AllExceptionsFilter`, validação `@IsUrl({ protocols: ['http', 'https'] })` em `avatarUrl`, validação rigorosa em `env.validation.ts` (bloqueio de placeholders `change-me`, `BILLING_SANDBOX_MODE=true` e Mercado Pago sem webhook secret em produção) e pool/TLS configurável no PostgreSQL.
+- **Pagamentos & Ingressos:** timeouts `AbortSignal.timeout` em Mercado Pago (`10s`) e Resend (`8s`), `itemTitle` correto no checkout (assinaturas vs ingressos vs inscrições), rollback atômico de cupom em falha, chamada externa de ingressos fora da transação SQL com compensação de estoque em erro, liberação atômica de estoque em webhook `tkt_*` cancelado/reembolsado (protegendo `CHECKED_IN`), reconciliação periódica + `POST /billing/admin/reconcile` (expira assinaturas canceladas e libera ingressos pendentes abandonados > 30 min) e checkout de taxa de inscrição paga (`POST /tournaments/:id/participants/entry-checkout`).
+- **Consistência & Operação:** `POST /auth/login` alinhado com `username`/`isProfilePublic`, `actorId` gravado em `users.plan_changed`, correção de `/matches/:id` no `/users/me/activity`, validação `endDate > startDate` em torneios, CLI `npm run admin:bootstrap`, `.dockerignore`, `Dockerfile` com `HEALTHCHECK`, CI com `typecheck` + job `e2e` em PostgreSQL 16 e runbook [LAUNCH_CHECKLIST.md](./LAUNCH_CHECKLIST.md).
 
-*Relatório completo de testes e métricas verificadas em [TEST_REPORT.md](./TEST_REPORT.md).*
+### Backlog pós-lançamento (opcional)
+- Upload de mídia próprio (avatares, banners, criativos) via Cloudflare R2 / S3 (atualmente aceita URLs `http`/`https`).
+- Integração opt-in de enriquecimento de catálogo via RAWG/IGDB ou importação pública Steam (`docs/backend/DOMAIN_MODEL.md`).
+- Monitoramento externo de erros (Sentry / OpenTelemetry) e expansão de suítes E2E dedicadas para `/ads`, `/billing` e `/tickets`.
+
+*Relatório completo de testes e métricas verificadas em [TEST_REPORT.md](./TEST_REPORT.md) e runbook de go-live em [LAUNCH_CHECKLIST.md](./LAUNCH_CHECKLIST.md).*

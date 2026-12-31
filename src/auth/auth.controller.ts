@@ -180,6 +180,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revogar refresh token (logout)' })
   @ApiResponse({ status: 200, description: 'Logout realizado com sucesso' })
@@ -218,8 +219,11 @@ export class AuthController {
   }
 
   private async handleOAuthCallback(user: User, res: Response): Promise<void> {
-    const frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:5173';
+    const frontendUrl = (
+      this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001'
+    )
+      .trim()
+      .replace(/\/+$/, '');
 
     try {
       const code = await this.authService.createOAuthExchangeCode(user);

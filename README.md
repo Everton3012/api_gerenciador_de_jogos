@@ -1,169 +1,133 @@
 # 🎮 API Gerenciador de Jogos
 
-API REST SaaS modular para gerenciamento de **jogos, partidas e campeonatos multi-modalidades**, construída com **NestJS 12**, **TypeScript**, **PostgreSQL**, **TypeORM**, **autenticação JWT + OAuth2 opcional** e documentação **Swagger**.
+API REST SaaS modular pronta para produção para gerenciamento de **jogos, biblioteca pessoal, partidas, campeonatos multi-modalidades, ingressos com QR Code, anúncios, assinaturas e comunidade**, construída com **NestJS 12**, **TypeScript 5.9**, **PostgreSQL 16**, **TypeORM 0.3**, **Express 5** e **OpenAPI/Swagger**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS" />
-  <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white" alt="JWT" />
-  <img src="https://img.shields.io/badge/Swagger-85EA2D?style=for-the-badge&logo=Swagger&logoColor=white" alt="Swagger" />
+  <img src="https://img.shields.io/badge/NestJS-12-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS 12" />
+  <img src="https://img.shields.io/badge/TypeScript-5.9-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.9" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/Mercado_Pago-Billing-009EE3?style=for-the-badge&logo=mercadopago&logoColor=white" alt="Mercado Pago" />
+  <img src="https://img.shields.io/badge/Swagger-OpenAPI_3-85EA2D?style=for-the-badge&logo=Swagger&logoColor=black" alt="OpenAPI" />
 </p>
 
 ---
 
-## 📋 Visão Geral
+## 📋 Módulos Implementados (17 domínios, 89 rotas OpenAPI)
 
-### Módulos Implementados
-- **`auth`**: registro, login local, JWT com `access_token` (15m) + `refresh_token` (30d) com **rotação e revogação**, `logout`, **OAuth2 opcional** (Google, Facebook e Discord via variáveis de ambiente) usando código temporário de troca (one-time code via `POST /auth/oauth/exchange`), e RBAC (`RolesGuard` + `@Roles()`).
-- **`users`**: perfil do usuário autenticado (`/users/me` com DTO restrito contra mass assignment), troca de senha, listagem paginada e administração de usuários/planos (exclusivo `admin`) e soft delete.
-- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação de planos, opções de upgrade, feature flags e cálculo real de uso mensal (`matchesThisMonth` e `tournamentsThisMonth`).
-- **`games`**: catálogo global/CRUD de jogos e modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação (`points`, `goals`, `rounds`, `sets`, `win_loss`), faixas de jogadores/equipes, `allowDraw`, regras customizadas em `jsonb`, busca/filtros/ordenação e 5 jogos seedados na migração.
-- **`library`**: biblioteca pessoal do usuário (`user_games`) separada do catálogo global, com status (`wishlist`, `backlog`, `playing`, `completed`, `dropped`), plataforma, nota (`1..5`), `playtimeMinutes`, `progressPercent`, favoritos, anotações e isolamento estrito por `userId`.
-- **`matches`**: criação de partidas com FK real para `games` e validação automática das regras da modalidade + limite mensal do plano, filtros (`gameId`, `status`, `mine`) e ordenação, verificação de ownership (`createdById` ou `admin`), máquina de estados (`pending` → `waiting_teams` → `in_progress` → `finished`), formação de equipes **manual** ou **aleatória balanceada (round-robin + `seed` opcional)** e registro de placar/vencedor/empate (`POST /matches/:id/result`) dentro de transação TypeORM.
-- **`tournaments`**: campeonatos por modalidade com validação de `maxTournamentsPerMonth` e `knockoutMode`, inscrições, filtros/busca/ordenação, geração automática de rodadas em **pontos corridos (`league` / round-robin)** e **mata-mata (`knockout` com bye e avanço automático de fases)**, registro de placares e tabela de classificação (`/standings`).
-- **`statistics`**: resumo estatístico pessoal (`GET /statistics/me`) e detalhamento avançado por jogo e categoria (`GET /statistics/me/advanced` integrado à feature `advancedStats` do plano).
-- **`i18n`**: internacionalização em **Português (`pt-br`)**, **Inglês (`en`)** e **Espanhol (`es`)** via `Accept-Language`, `?lang=` ou `x-lang`.
-- **`health`**: metadata da API (`GET /`) e verificação real de conectividade com o banco (`GET /health`).
+### Core & Autenticação
+- **`health`**: metadata da API (`GET /`) e verificação real do PostgreSQL (`GET /health`, `@SkipThrottle()`).
+- **`auth`**: cadastro, login local, JWT `access_token` (`15m`) + `refresh_token` (`30d`, rotação e revogação), recuperação de senha one-time (`/auth/forgot-password`, `/auth/reset-password` com token SHA-256 + envio plugável via Resend), **OAuth2 opcional** (Google, Facebook e Discord via código one-time `/auth/oauth/exchange`) e RBAC (`RolesGuard` + `@Roles()`).
+- **`users`**: perfil autenticado (`/users/me` com `UpdateProfileDto` bloqueando mass assignment e URLs `javascript:` em `avatarUrl`), perfil gamer público (`/users/public/:username` sem dados privados), linha do tempo unificada (`/users/me/activity`), troca de senha, administração de usuários/planos (Admin) e soft delete.
+- **`plans`**: catálogo SaaS (`free`, `basic`, `pro`, `enterprise`), comparação, upgrade options, limites mensais reais (`matchesThisMonth`, `tournamentsThisMonth`) e feature flags (`adFree`, `customSponsors`, `knockoutMode`, `advancedStats`, `teamManagement`, `prioritySupport`).
 
-### Segurança e Qualidade
-- `helmet` + CORS configurável via `CORS_ORIGIN` + rate limiting global (`@nestjs/throttler`)
-- `ValidationPipe` estrito (`whitelist`, `forbidNonWhitelisted`, `transform`) + `ParseUUIDPipe` em parâmetros UUID
-- `AllExceptionsFilter` global mapeando erros do PostgreSQL (`23505`, `22P02`, `23503`)
-- Serialização segura com `ClassSerializerInterceptor` (`@Exclude()` em `password`)
-- Cache em memória (`@nestjs/cache-manager` v3 / `cache-manager` v7) com TTL em milissegundos e invalidação cruzada pós-commit
-- `synchronize: false` com migrações TypeORM versionadas e `docker-compose.yml` com bancos isolados para dev e teste
+### Jogos, Biblioteca & Comunidade
+- **`games`**: catálogo global/CRUD multi-modalidades (`sport`, `esport`, `board`, `card`, `other`), tipo de pontuação (`points`, `goals`, `rounds`, `sets`, `win_loss`), regras em `jsonb`, busca/filtros/ordenação e 5 jogos seedados.
+- **`library`**: biblioteca pessoal (`user_games`) isolada por `userId` + histórico de sessões (`/library/:id/sessions` atualizando `playtimeMinutes` em transação).
+- **`collections`**: listas/coleções personalizadas (privadas e públicas `/collections/public`) de jogos da comunidade.
+- **`matches`**: criação de partidas com validação de regras e limite de plano, códigos de convite (`MCH-*`, `/matches/join/:inviteCode`), máquina de estados, formação de equipes manual ou aleatória determinística (`seed`) e registro de placar transacional.
+- **`tournaments`**: campeonatos `league` (round-robin + desempate por confronto direto) e `knockout` (bye + avanço automático), patrocinadores (`sponsors` Pro/Enterprise), convites (`TRN-*`, `/tournaments/join/:inviteCode`), inscrição paga (`entryFeeCents` + `POST /tournaments/:id/participants/entry-checkout`), check-in pré-torneio (`/participants/check-in`), notificação automática de início, correção segura de placar (`PATCH`) e classificação (`/standings`).
+- **`rankings`**: leaderboard público (`/rankings`) cacheado por jogo e categoria.
+- **`statistics`**: estatísticas pessoais (`/statistics/me`) e avançadas (`/statistics/me/advanced` exigindo `advancedStats`).
+- **`comments`**: comentários e respostas em 1 nível em `tournament`, `game` e `match` com moderação e soft delete.
+- **`notifications`**: notificações in-app paginadas com `unreadCount`.
 
-### Roadmap (próximos módulos)
-- **`payments`**: assinaturas e webhooks (Mercado Pago / Stripe) integrados ao módulo `plans`
+### Monetização, Auditoria & E-mail
+- **`ads`**: configuração Google AdSense (`GET /ads/config` respeitando `adFree`), entrega de banners diretos por slot/categoria (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + CTR (Admin).
+- **`billing`**: assinaturas Mercado Pago (sandbox e produção REST com timeout `10s`), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`, rollback atômico em falha), **webhook unificado e idempotente** com HMAC-SHA256 (`sub_*`, `tkt_*` com liberação de estoque e proteção de `checked_in`, `entry_*`), reconciliação periódica + endpoint Admin `POST /billing/admin/reconcile` (expira assinaturas canceladas e libera ingressos pendentes abandonados após 30 min).
+- **`tickets`**: lotes e venda de ingressos para campeonatos com reserva atômica de estoque, checkout fora de lock de banco com compensação automática em erro, código único para QR Code (`TKT-*`), check-in atômico (`409` em duplicidade) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`).
+- **`audit`**: trilha de auditoria financeira e administrativa (`audit_logs`, `GET /audit-logs` Admin).
+- **`common/mail`**: envio transacional plugável via Resend API (com fallback seguro em sandbox).
+- **`i18n`**: traduções completas em **`pt-br`**, **`en`** e **`es`**.
+
+---
+
+## 🔒 Segurança & Prontidão para Produção
+
+- `helmet`, limite de payload (`1mb`), `TRUST_PROXY` configurável para proxy reverso (Cloudflare/Nginx/Render/Railway), CORS estrito em produção e `SWAGGER_ENABLED` desligado por padrão em produção.
+- Validação rigorosa de variáveis de ambiente no boot (`src/config/env.validation.ts`): bloqueia placeholders `change-me`, exige segredos JWT distintos >= 32 chars, proíbe `BILLING_SANDBOX_MODE=true` em produção e exige `MERCADO_PAGO_WEBHOOK_SECRET` quando o token live está configurado.
+- `ValidationPipe` estrito (`whitelist`, `forbidNonWhitelisted`, `transform`), `ParseUUIDPipe`, `@IsUrl({ protocols: ['http', 'https'] })` contra XSS em URLs de avatar/banners/patrocinadores.
+- Mascaramento automático de query params sensíveis (`token`, `code`, `password`, `secret`) em logs HTTP e respostas de erro, `X-Request-Id` em toda requisição e `AllExceptionsFilter` mapeando códigos PostgreSQL (`23505`, `22P02`, `23503`, `22001`, `23514`).
+- `synchronize: false` em todos os ambientes, 16 migrações versionadas, pool PostgreSQL configurável (`DATABASE_POOL_MAX`, TLS opcional `DATABASE_SSL_REJECT_UNAUTHORIZED`) e `Dockerfile` multi-stage não-root com `.dockerignore` e `HEALTHCHECK`.
 
 ---
 
 ## 🛠️ Pré-requisitos
 
-- **Node.js** >= 24.9 (LTS 24 ou 26)
-- **npm** >= 10
-- **PostgreSQL** >= 14 (ou Docker Compose)
+- **Node.js** `>= 24.9.0` (LTS 24 ou 26)
+- **npm** `>= 10`
+- **PostgreSQL** `>= 14` (ou Docker Compose)
 
 ---
 
-## 🚀 Quickstart
+## 🚀 Quickstart Local
 
-### 1. Instalar dependências
+### 1. Instalar dependências e variáveis de ambiente
 ```bash
 npm install
-```
-
-### 2. Configurar variáveis de ambiente
-```bash
 cp .env.example .env
 cp .env.test.example .env.test
 ```
-> As credenciais OAuth (Google, Facebook, Discord) são **opcionais**: se não forem preenchidas, a aplicação inicia normalmente e as rotas do provedor não configurado respondem `503 Service Unavailable`.
 
-### 3. Subir PostgreSQL (dev e teste isolado)
+### 2. Subir PostgreSQL (dev: `5432`, teste isolado: `5433`)
 ```bash
 docker compose up -d
 ```
-- Banco de desenvolvimento: `localhost:5432` (`api_jogos_dev`)
-- Banco de testes E2E: `localhost:5433` (`api_jogos_test`)
 
-### 4. Compilar e executar migrações
+### 3. Compilar e executar migrações
 ```bash
-npm run build
 npm run migration:run
+```
+
+### 4. (Opcional) Criar ou promover o primeiro Administrador
+```powershell
+$env:ADMIN_EMAIL='admin@seudominio.com'
+$env:ADMIN_PASSWORD='SuaSenhaForte123!'
+$env:ADMIN_NAME='Admin'
+npm run admin:bootstrap
 ```
 
 ### 5. Iniciar a API
 ```bash
 npm run start:dev
 ```
-- API: `http://localhost:3000`
-- Swagger: `http://localhost:3000/api` (`GET /api-json` para OpenAPI JSON)
-- Healthcheck: `http://localhost:3000/health`
-- Guia de integração para o Frontend: [docs/FRONTEND_API_GUIDE.md](./docs/FRONTEND_API_GUIDE.md)
-- Documentação técnica completa e integração Nuxt: [docs/backend/HANDOFF.md](./docs/backend/HANDOFF.md) e [docs/backend/NUXT_INTEGRATION.md](./docs/backend/NUXT_INTEGRATION.md)
-- Contratos gerados: [docs/openapi.json](./docs/openapi.json) e [docs/contracts/api.types.d.ts](./docs/contracts/api.types.d.ts)
+- **API:** `http://localhost:3000`
+- **Swagger (dev):** `http://localhost:3000/api` (`GET /api-json`)
+- **Healthcheck:** `http://localhost:3000/health`
 
 ---
 
-## 🧭 Principais Endpoints
-
-| Módulo | Método | Rota | Acesso |
-|---|---|---|---|
-| Health | `GET` | `/`, `/health` | Público |
-| Auth | `POST` | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/oauth/exchange` | Público |
-| Auth | `GET` | `/auth/me` | Autenticado |
-| Auth | `GET` | `/auth/google`, `/auth/facebook`, `/auth/discord` (+ `/callback`) | Opcional (env) |
-| Users | `GET`, `PATCH` | `/users/me` | Autenticado |
-| Users | `POST` | `/users/me/change-password` | Autenticado |
-| Users | `GET` | `/users/:id` | Admin ou próprio usuário |
-| Users | `GET`, `POST`, `PATCH`, `DELETE` | `/users`, `/users/:id`, `/users/:id/plan` | Admin |
-| Plans | `GET` | `/plans`, `/plans/compare`, `/plans/:id` | Público |
-| Plans | `GET` | `/plans/my-plan`, `/plans/upgrade-options` | Autenticado |
-| Games | `GET` | `/games`, `/games/:id` | Público |
-| Games | `POST`, `PATCH`, `DELETE` | `/games`, `/games/:id` | Autenticado (criador/Admin para editar/excluir) |
-| Library | `GET`, `POST`, `PATCH`, `DELETE` | `/library`, `/library/:id` | Autenticado (isolado por usuário) |
-| Matches | `GET`, `POST` | `/matches`, `/matches/:id` | Autenticado |
-| Matches | `PATCH`, `DELETE`, `POST` | `/matches/:id`, `/matches/:id/teams`, `/matches/:id/teams/random`, `/matches/:id/result` | Dono ou Admin |
-| Tournaments | `GET` | `/tournaments`, `/tournaments/:id`, `/tournaments/:id/standings` | Público |
-| Tournaments | `POST` | `/tournaments`, `/tournaments/:id/participants` | Autenticado |
-| Tournaments | `PATCH`, `DELETE`, `POST` | `/tournaments/:id`, `/tournaments/:id/participants/:participantId`, `/tournaments/:id/start`, `/tournaments/:id/matches/:matchId/result` | Dono ou Admin |
-| Statistics | `GET` | `/statistics/me`, `/statistics/me/advanced` | Autenticado (`advancedStats` para `/advanced`) |
-
----
-
-## 🧪 Testes e Qualidade
+## 🧪 Testes, Build e Contratos
 
 ```bash
-# Typecheck e Lint
+# Formatação, Typecheck e Lint
+npm run format
 npm run typecheck
 npm run lint:check
-npm run lint
 
 # Build e geração de contratos OpenAPI + TypeScript para o Nuxt
 npm run build
 npm run contracts:generate
 
-# Testes unitários (não requerem PostgreSQL)
-npm run test
-npm run test:cov
+# Testes unitários e de segurança (sem depender de Postgres)
+npm run test -- --maxWorkers=2 --coverage
 
-# Testes E2E (requerem PostgreSQL de teste em api_jogos_test / porta 5433)
-npm run test:e2e
+# Testes E2E (requer PostgreSQL de teste em api_jogos_test / porta 5433)
+# PowerShell:
+$env:NODE_ENV='test'; npm run test:e2e
 ```
 
 ---
 
-## 📁 Estrutura do Projeto
+## 📚 Documentação Essencial
 
-```text
-src/
-├── auth/            # JWT (access/refresh), OAuth2 opcional, RolesGuard, @Roles, @CurrentUser
-├── common/          # Constantes de cache, PaginationQueryDto, AllExceptionsFilter
-├── config/          # DataSource CLI do TypeORM
-├── database/        # Módulo TypeORM/PostgreSQL
-├── games/           # Catálogo e regras de jogos e modalidades
-├── i18n/            # Módulo e traduções (pt-br, en, es)
-├── matches/         # Partidas, equipes, placares, máquina de estados e sorteio balanceado
-├── migrations/      # Migrações versionadas do PostgreSQL
-├── plans/           # Planos SaaS, limites e contagem real de uso
-├── tournaments/     # Campeonatos (league e knockout), inscrições e classificação
-├── users/           # Usuários, perfil, troca de senha e RBAC
-├── app.controller.ts
-├── app.module.ts
-├── app.service.ts
-└── main.ts
-```
-
----
-
-## 📜 Convenções para Contribuidores e Agentes
-
-Consulte [AGENTS.md](./AGENTS.md), [GEMINI.md](./GEMINI.md), [CLAUDE.md](./CLAUDE.md) e as skills em `.agents/skills/`.
+- **Guia completo para o Frontend Nuxt:** [docs/FRONTEND_LAUNCH_GUIDE.md](./docs/FRONTEND_LAUNCH_GUIDE.md)
+- **Contratos OpenAPI & Tipos TypeScript:** [docs/openapi.json](./docs/openapi.json) e [docs/contracts/api.types.d.ts](./docs/contracts/api.types.d.ts)
+- **Checklist de Lançamento em Produção (Go-Live):** [docs/backend/LAUNCH_CHECKLIST.md](./docs/backend/LAUNCH_CHECKLIST.md)
+- **Arquitetura, Segurança, Banco e Contratos:** [docs/backend/HANDOFF.md](./docs/backend/HANDOFF.md), [docs/backend/API_CONTRACTS.md](./docs/backend/API_CONTRACTS.md), [docs/backend/SECURITY.md](./docs/backend/SECURITY.md) e [docs/backend/TEST_REPORT.md](./docs/backend/TEST_REPORT.md)
+- **Convenções para Contribuidores e Agentes:** [AGENTS.md](./AGENTS.md), [GEMINI.md](./GEMINI.md) e [CLAUDE.md](./CLAUDE.md)
 
 ---
 
 ## 📄 Licença
 
-Projeto desenvolvido para fins educacionais, SaaS e de portfólio (`UNLICENSED`).
+`UNLICENSED` — Uso proprietário / SaaS.

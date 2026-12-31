@@ -18,5 +18,7 @@
   "MATCH_ALREADY_FINISHED": "This tournament match is already finished",
   "KNOCKOUT_DRAW_NOT_ALLOWED": "Draws are not allowed in knockout tournaments",
   "DRAW_NOT_ALLOWED": "Draws are not allowed for this game",
-  "INVALID_STATUS_TRANSITION": "Invalid status transition from \"{from}\" to \"{to}\""
+  "INVALID_STATUS_TRANSITION": "Invalid status transition from \"{from}\" to \"{to}\"",
+  "INVALID_DATE_RANGE": "End date must be after start date",
+  "ENTRY_CHECKOUT_UNAVAILABLE": "Entry checkout service is currently unavailable"
 }

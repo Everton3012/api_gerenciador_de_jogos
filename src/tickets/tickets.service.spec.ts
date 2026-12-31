@@ -64,6 +64,7 @@ describe('TicketsService', () => {
     createQueryBuilder: jest.Mock;
     create: jest.Mock;
     save: jest.Mock;
+    update: jest.Mock;
   };
   let tournamentRepo: { findOne: jest.Mock };
   let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
@@ -86,6 +87,7 @@ describe('TicketsService', () => {
           ? data.map((item, idx) => ({ id: `tkt-${idx}`, ...item }))
           : { id: 'tkt-1', ...data },
       ),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     tournamentRepo = {
       findOne: jest.fn().mockResolvedValue({
@@ -264,5 +266,32 @@ describe('TicketsService', () => {
       platformFeesCents: 200,
       netOrganizerRevenueCents: 3800,
     });
+  });
+
+  it('compensates and releases batch stock when Mercado Pago fails during checkout', async () => {
+    manager.findOne.mockResolvedValueOnce({
+      id: 'batch-paid',
+      tournamentId: 't-1',
+      name: '1º Lote',
+      priceCents: 2000,
+      currency: 'BRL',
+      isActive: true,
+      tournament: { name: 'Copa Final', platformFeePercent: 5 },
+    });
+    mercadoPagoProvider.createCheckoutSession.mockRejectedValueOnce(
+      new Error('MP timeout'),
+    );
+
+    await expect(
+      service.checkout({ batchId: 'batch-paid', quantity: 2 }, makeUser('b1')),
+    ).rejects.toThrow('MP timeout');
+
+    // Transaction 1 reserves stock, Transaction 2 releases it & cancels pending tickets
+    expect(dataSource.transaction).toHaveBeenCalledTimes(2);
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ status: TicketStatus.PENDING }),
+      { status: TicketStatus.CANCELLED },
+    );
   });
 });

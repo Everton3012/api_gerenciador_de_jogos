@@ -803,6 +803,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tournaments/{id}/participants/entry-checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gerar link de checkout Mercado Pago para taxa de inscrição pendente do usuário autenticado */
+        post: operations["TournamentsController_createEntryCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tournaments/{id}/participants/{participantId}/confirm-payment": {
         parameters: {
             query?: never;
@@ -1124,6 +1141,23 @@ export interface paths {
         put?: never;
         /** Webhook idempotente do Mercado Pago (com validação HMAC em produção) */
         post: operations["BillingController_handleMercadoPagoWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/admin/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconciliar assinaturas canceladas expiradas e liberar ingressos pendentes abandonados (Admin) */
+        post: operations["BillingController_reconcileExpired"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2845,8 +2879,9 @@ export interface operations {
     };
     UsersController_getMyActivity: {
         parameters: {
-            query: {
-                limit: string;
+            query?: {
+                /** @description Quantidade de itens (1..50) */
+                limit?: number;
             };
             header?: {
                 /** @description Idioma da resposta (pt-br, en, es) */
@@ -4155,6 +4190,26 @@ export interface operations {
             };
         };
     };
+    TournamentsController_createEntryCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessão de checkout de inscrição gerada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TournamentsController_confirmParticipantPayment: {
         parameters: {
             query?: never;
@@ -4618,11 +4673,30 @@ export interface operations {
     };
     BillingController_handleMercadoPagoWebhook: {
         parameters: {
-            query?: never;
+            query: {
+                "data.id": string;
+            };
             header: {
                 "x-signature": string;
                 "x-request-id": string;
             };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingController_reconcileExpired: {
+        parameters: {
+            query?: never;
+            header?: never;
             path?: never;
             cookie?: never;
         };

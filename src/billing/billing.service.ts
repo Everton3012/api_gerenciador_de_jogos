@@ -5,7 +5,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   Optional,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -13,16 +16,24 @@ import type { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { I18nService } from 'nestjs-i18n';
-import { DataSource, type EntityManager, Repository } from 'typeorm';
+import {
+  DataSource,
+  type EntityManager,
+  In,
+  LessThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { CACHE_KEYS } from '../common/constants/cache.constants';
 import {
   buildPaginatedResult,
   type PaginatedResult,
 } from '../common/dto/pagination-query.dto';
+import { MailService } from '../common/mail/mail.service';
 import { NotificationType } from '../notifications/enums/notification-type.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlansService } from '../plans/plans.service';
+import { TicketBatch } from '../tickets/entities/ticket-batch.entity';
 import { Ticket } from '../tickets/entities/ticket.entity';
 import { TicketStatus } from '../tickets/enums/ticket-status.enum';
 import { TournamentParticipant } from '../tournaments/entities/tournament-participant.entity';
@@ -85,12 +96,24 @@ export interface MercadoPagoWebhookPayload {
 export interface MercadoPagoWebhookHeaders {
   xSignature?: string;
   xRequestId?: string;
+  queryDataId?: string;
+}
+
+export interface ReconciliationResult {
+  expiredSubscriptions: number;
+  releasedTickets: number;
+  releasedOrders: number;
 }
 
 const BILLING_PERIOD_DAYS = 30;
+const PENDING_TICKET_EXPIRY_MS = 30 * 60 * 1000;
+const RECONCILE_INTERVAL_MS = 60 * 60 * 1000;
 
 @Injectable()
-export class BillingService {
+export class BillingService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(BillingService.name);
+  private reconcileTimer: NodeJS.Timeout | null = null;
+
   constructor(
     @InjectRepository(Subscription)
     private readonly subscriptionsRepository: Repository<Subscription>,
@@ -102,7 +125,30 @@ export class BillingService {
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Optional() private readonly notificationsService?: NotificationsService,
     @Optional() private readonly auditService?: AuditService,
+    @Optional() private readonly mailService?: MailService,
   ) {}
+
+  onModuleInit(): void {
+    if (this.configService.get<string>('NODE_ENV')?.trim() === 'test') {
+      return;
+    }
+
+    this.reconcileTimer = setInterval(() => {
+      void this.reconcileExpired().catch((err: unknown) => {
+        this.logger.warn(
+          `Scheduled billing reconciliation failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+        );
+      });
+    }, RECONCILE_INTERVAL_MS);
+    this.reconcileTimer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.reconcileTimer) {
+      clearInterval(this.reconcileTimer);
+      this.reconcileTimer = null;
+    }
+  }
 
   async validateCoupon(
     code: string,
@@ -156,6 +202,7 @@ export class BillingService {
     let finalAmountCents = plan.price;
     let discountCents = 0;
     let appliedCouponCode: string | null = null;
+    let reservedCouponId: string | null = null;
 
     if (dto.couponCode?.trim()) {
       const coupon = await this.findAndValidateCouponEntity(
@@ -182,6 +229,7 @@ export class BillingService {
         );
       }
 
+      reservedCouponId = coupon.id;
       const calculated = this.computeDiscount(plan.price, coupon);
       discountCents = calculated.discountCents;
       finalAmountCents = calculated.finalAmountCents;
@@ -190,31 +238,49 @@ export class BillingService {
 
     const externalReference = `sub_${user.id.slice(0, 8)}_${Date.now()}_${randomUUID().slice(0, 8)}`;
 
-    const session = await this.mercadoPagoProvider.createCheckoutSession({
-      planId: plan.id,
-      planName: plan.name,
-      amountCents: finalAmountCents,
-      currency: plan.currency,
-      payerEmail: user.email,
-      externalReference,
-    });
+    let session: Awaited<
+      ReturnType<MercadoPagoProvider['createCheckoutSession']>
+    >;
+    let saved: Subscription;
+    try {
+      session = await this.mercadoPagoProvider.createCheckoutSession({
+        planId: plan.id,
+        planName: plan.name,
+        amountCents: finalAmountCents,
+        currency: plan.currency,
+        payerEmail: user.email,
+        externalReference,
+      });
 
-    const subscription = this.subscriptionsRepository.create({
-      userId: user.id,
-      planId: plan.id,
-      provider: BillingProvider.MERCADO_PAGO,
-      externalReference,
-      externalSubscriptionId: session.externalSubscriptionId,
-      checkoutUrl: session.checkoutUrl,
-      status: SubscriptionStatus.PENDING,
-      amountCents: finalAmountCents,
-      couponCode: appliedCouponCode,
-      discountCents,
-      currency: plan.currency,
-      isSandbox: session.isSandbox,
-    });
+      const subscription = this.subscriptionsRepository.create({
+        userId: user.id,
+        planId: plan.id,
+        provider: BillingProvider.MERCADO_PAGO,
+        externalReference,
+        externalSubscriptionId: session.externalSubscriptionId,
+        checkoutUrl: session.checkoutUrl,
+        status: SubscriptionStatus.PENDING,
+        amountCents: finalAmountCents,
+        couponCode: appliedCouponCode,
+        discountCents,
+        currency: plan.currency,
+        isSandbox: session.isSandbox,
+      });
 
-    const saved = await this.subscriptionsRepository.save(subscription);
+      saved = await this.subscriptionsRepository.save(subscription);
+    } catch (error) {
+      if (reservedCouponId) {
+        await this.dataSource
+          .getRepository(PromoCoupon)
+          .createQueryBuilder()
+          .update(PromoCoupon)
+          .set({ usedCount: () => 'GREATEST(0, "usedCount" - 1)' })
+          .where('id = :id', { id: reservedCouponId })
+          .execute()
+          .catch(() => {});
+      }
+      throw error;
+    }
 
     await this.auditService?.log({
       actorId: user.id,
@@ -369,7 +435,9 @@ export class BillingService {
     headers: MercadoPagoWebhookHeaders,
   ): Promise<{ received: true; duplicate?: boolean; status?: string }> {
     const dataId =
-      payload.data?.id !== undefined ? String(payload.data.id) : undefined;
+      payload.data?.id !== undefined
+        ? String(payload.data.id)
+        : headers.queryDataId?.trim() || undefined;
     const eventId = String(
       payload.id ??
         (dataId
@@ -404,6 +472,7 @@ export class BillingService {
     const mappedStatus = this.mapMercadoPagoStatus(resolvedStatus);
 
     let affectedUserId: string | null = null;
+    let activatedPlanId: string | null = null;
     let affectedTournamentId: string | null = null;
     let ticketNotification: {
       userId: string;
@@ -450,26 +519,52 @@ export class BillingService {
           return;
         }
 
-        const nextTicketStatus =
-          mappedStatus === SubscriptionStatus.ACTIVE
-            ? TicketStatus.VALID
-            : mappedStatus === SubscriptionStatus.CANCELLED
-              ? TicketStatus.REFUNDED
-              : TicketStatus.CANCELLED;
+        if (mappedStatus === SubscriptionStatus.ACTIVE) {
+          const pendingTickets = tickets.filter(
+            (t) => t.status === TicketStatus.PENDING,
+          );
+          if (pendingTickets.length > 0) {
+            await manager.update(
+              Ticket,
+              { id: In(pendingTickets.map((t) => t.id)) },
+              { status: TicketStatus.VALID },
+            );
+            ticketNotification = {
+              userId: pendingTickets[0].buyerId,
+              quantity: pendingTickets.length,
+              tournamentId: pendingTickets[0].tournamentId,
+            };
+          }
+          processedDomain = 'ticket';
+          return;
+        }
 
-        await manager.update(
-          Ticket,
-          { orderReference: externalReference },
-          { status: nextTicketStatus },
-        );
-        processedDomain = 'ticket';
+        if (
+          mappedStatus === SubscriptionStatus.CANCELLED ||
+          mappedStatus === SubscriptionStatus.PAST_DUE ||
+          mappedStatus === SubscriptionStatus.EXPIRED
+        ) {
+          // Nunca regride ingressos já utilizados (CHECKED_IN) nem libera estoque duas vezes
+          const releasable = tickets.filter(
+            (t) =>
+              t.status === TicketStatus.PENDING ||
+              t.status === TicketStatus.VALID,
+          );
+          if (releasable.length > 0) {
+            const nextTicketStatus =
+              mappedStatus === SubscriptionStatus.CANCELLED
+                ? TicketStatus.REFUNDED
+                : TicketStatus.CANCELLED;
 
-        if (nextTicketStatus === TicketStatus.VALID) {
-          ticketNotification = {
-            userId: tickets[0].buyerId,
-            quantity: tickets.length,
-            tournamentId: tickets[0].tournamentId,
-          };
+            await manager.update(
+              Ticket,
+              { id: In(releasable.map((t) => t.id)) },
+              { status: nextTicketStatus },
+            );
+
+            await this.releaseTicketBatchesStock(manager, releasable);
+          }
+          processedDomain = 'ticket';
         }
         return;
       }
@@ -480,6 +575,11 @@ export class BillingService {
           where: { entryPaymentReference: externalReference },
         });
         if (!participant) {
+          return;
+        }
+
+        if (mappedStatus === SubscriptionStatus.PENDING) {
+          processedDomain = 'entry';
           return;
         }
 
@@ -522,6 +622,9 @@ export class BillingService {
       }
 
       processedDomain = 'subscription';
+      if (mappedStatus === SubscriptionStatus.ACTIVE) {
+        activatedPlanId = subscription.planId;
+      }
       affectedUserId = await this.applyStatusWithManager(
         manager,
         subscription,
@@ -536,6 +639,17 @@ export class BillingService {
 
     if (affectedUserId) {
       await this.invalidateUserPlanCaches(affectedUserId);
+      if (activatedPlanId && this.mailService) {
+        const userRow = await this.dataSource
+          .getRepository(User)
+          .findOne({ where: { id: affectedUserId }, select: ['id', 'email'] })
+          .catch(() => null);
+        if (userRow?.email) {
+          await this.mailService
+            .sendSubscriptionActivatedEmail(userRow.email, activatedPlanId)
+            .catch(() => {});
+        }
+      }
     }
 
     if (affectedTournamentId) {
@@ -836,6 +950,99 @@ export class BillingService {
         return SubscriptionStatus.PENDING;
       default:
         return null;
+    }
+  }
+
+  async reconcileExpired(actorId?: string): Promise<ReconciliationResult> {
+    const now = new Date();
+    const ticketCutoff = new Date(now.getTime() - PENDING_TICKET_EXPIRY_MS);
+    const downgradedUserIds: string[] = [];
+    let expiredSubscriptions = 0;
+    let releasedTickets = 0;
+    let releasedOrders = 0;
+
+    await this.dataSource.transaction(async (manager) => {
+      const expiringSubs = await manager.find(Subscription, {
+        where: {
+          status: SubscriptionStatus.ACTIVE,
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: LessThanOrEqual(now),
+        },
+      });
+
+      for (const sub of expiringSubs) {
+        sub.status = SubscriptionStatus.EXPIRED;
+        sub.cancelledAt = sub.cancelledAt ?? now;
+        await manager.save(Subscription, sub);
+        await manager.update(User, { id: sub.userId }, { plan: UserPlan.FREE });
+        downgradedUserIds.push(sub.userId);
+        expiredSubscriptions += 1;
+      }
+
+      const stalePendingTickets = await manager.find(Ticket, {
+        where: {
+          status: TicketStatus.PENDING,
+          createdAt: LessThanOrEqual(ticketCutoff),
+        },
+      });
+
+      if (stalePendingTickets.length > 0) {
+        await manager.update(
+          Ticket,
+          { id: In(stalePendingTickets.map((t) => t.id)) },
+          { status: TicketStatus.CANCELLED },
+        );
+        await this.releaseTicketBatchesStock(manager, stalePendingTickets);
+        releasedTickets = stalePendingTickets.length;
+        releasedOrders = new Set(
+          stalePendingTickets.map((t) => t.orderReference),
+        ).size;
+      }
+    });
+
+    for (const userId of downgradedUserIds) {
+      await this.invalidateUserPlanCaches(userId);
+    }
+
+    if (expiredSubscriptions > 0 || releasedTickets > 0 || actorId) {
+      await this.auditService?.log({
+        actorId: actorId ?? null,
+        action: 'billing.reconcile_expired',
+        resourceType: 'billing',
+        resourceId: null,
+        metadata: {
+          expiredSubscriptions,
+          releasedTickets,
+          releasedOrders,
+        },
+      });
+    }
+
+    return {
+      expiredSubscriptions,
+      releasedTickets,
+      releasedOrders,
+    };
+  }
+
+  private async releaseTicketBatchesStock(
+    manager: EntityManager,
+    tickets: Array<Pick<Ticket, 'batchId'>>,
+  ): Promise<void> {
+    const countsByBatch = new Map<string, number>();
+    for (const t of tickets) {
+      countsByBatch.set(t.batchId, (countsByBatch.get(t.batchId) ?? 0) + 1);
+    }
+
+    for (const [batchId, qty] of countsByBatch.entries()) {
+      await manager
+        .createQueryBuilder()
+        .update(TicketBatch)
+        .set({
+          quantitySold: () => `GREATEST(0, "quantitySold" - ${qty})`,
+        })
+        .where('id = :batchId', { batchId })
+        .execute();
     }
   }
 

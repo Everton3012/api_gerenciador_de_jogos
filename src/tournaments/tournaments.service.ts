@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -32,6 +33,7 @@ import {
 } from './enums';
 import { User } from '../users/entities/user.entity';
 import { UserPlan, UserRole } from '../users/enums';
+import { MercadoPagoProvider } from '../billing/providers/mercado-pago.provider';
 import { GamesService } from '../games/games.service';
 import { NotificationType } from '../notifications/enums/notification-type.enum';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -55,6 +57,16 @@ export interface StandingEntry {
   scoreAgainst: number;
   scoreDiff: number;
   points: number;
+}
+
+export interface TournamentEntryCheckoutResponse {
+  participantId: string;
+  tournamentId: string;
+  entryPaymentReference: string;
+  amountCents: number;
+  currency: string;
+  isSandbox: boolean;
+  checkoutUrl: string;
 }
 
 const ALLOWED_STATUS_TRANSITIONS: Record<TournamentStatus, TournamentStatus[]> =
@@ -90,6 +102,7 @@ export class TournamentsService {
     private readonly i18n: I18nService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly mercadoPagoProvider?: MercadoPagoProvider,
   ) {}
 
   async create(
@@ -123,6 +136,8 @@ export class TournamentsService {
         lang,
       );
     }
+
+    this.validateDateRange(dto.startDate, dto.endDate, lang);
 
     const entryFeeCents = dto.entryFeeCents ?? 0;
     const ownerPlan = await this.plansService.getUserPlan(currentUser.id, lang);
@@ -271,6 +286,16 @@ export class TournamentsService {
         lang,
       );
     }
+
+    const nextStartDate =
+      dto.startDate !== undefined
+        ? dto.startDate
+        : tournament.startDate?.toISOString();
+    const nextEndDate =
+      dto.endDate !== undefined
+        ? dto.endDate
+        : tournament.endDate?.toISOString();
+    this.validateDateRange(nextStartDate, nextEndDate, lang);
 
     const updated = this.tournamentsRepository.create({
       ...tournament,
@@ -469,7 +494,101 @@ export class TournamentsService {
     participant.paymentStatus = ParticipantPaymentStatus.CONFIRMED;
     const saved = await this.participantsRepository.save(participant);
     await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+
+    if (saved.userId) {
+      await this.notificationsService
+        ?.notify({
+          userId: saved.userId,
+          type: NotificationType.SYSTEM,
+          title: 'Inscrição confirmada!',
+          body: `Sua inscrição em ${tournament.name} foi confirmada pelo organizador.`,
+          actionUrl: `/tournaments/${tournamentId}`,
+        })
+        .catch(() => {});
+    }
+
     return saved;
+  }
+
+  async createEntryCheckout(
+    tournamentId: string,
+    currentUser: User,
+    lang?: string,
+  ): Promise<TournamentEntryCheckoutResponse> {
+    if (!this.mercadoPagoProvider) {
+      throw new ServiceUnavailableException(
+        this.i18n.translate('tournaments.ENTRY_CHECKOUT_UNAVAILABLE', { lang }),
+      );
+    }
+
+    const tournament = await this.tournamentsRepository.findOne({
+      where: { id: tournamentId },
+      relations: ['participants'],
+    });
+
+    if (!tournament) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.TOURNAMENT_NOT_FOUND', {
+          lang,
+          args: { id: tournamentId },
+        }),
+      );
+    }
+
+    if (tournament.status !== TournamentStatus.REGISTRATION_OPEN) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.REGISTRATION_CLOSED', { lang }),
+      );
+    }
+
+    const participant = (tournament.participants ?? []).find(
+      (p) => p.userId === currentUser.id,
+    );
+
+    if (!participant) {
+      throw new NotFoundException(
+        this.i18n.translate('tournaments.NOT_REGISTERED_IN_TOURNAMENT', {
+          lang,
+        }),
+      );
+    }
+
+    if (
+      (tournament.entryFeeCents ?? 0) <= 0 ||
+      participant.paymentStatus !== ParticipantPaymentStatus.PENDING_PAYMENT
+    ) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.PAYMENT_NOT_PENDING', { lang }),
+      );
+    }
+
+    let reference = participant.entryPaymentReference;
+    if (!reference) {
+      reference = `entry_${randomUUID().slice(0, 12)}`;
+      participant.entryPaymentReference = reference;
+      await this.participantsRepository.save(participant);
+      await this.cacheManager.del(CACHE_KEYS.TOURNAMENT_BY_ID(tournamentId));
+    }
+
+    const session = await this.mercadoPagoProvider.createCheckoutSession({
+      planId: tournament.id,
+      planName: tournament.name,
+      itemTitle: `Inscrição: ${tournament.name}`,
+      amountCents: tournament.entryFeeCents,
+      currency: 'BRL',
+      payerEmail: currentUser.email,
+      externalReference: reference,
+    });
+
+    return {
+      participantId: participant.id,
+      tournamentId: tournament.id,
+      entryPaymentReference: reference,
+      amountCents: tournament.entryFeeCents,
+      currency: 'BRL',
+      isSandbox: session.isSandbox,
+      checkoutUrl: session.checkoutUrl,
+    };
   }
 
   async removeParticipant(
@@ -994,6 +1113,18 @@ export class TournamentsService {
           a.name.localeCompare(b.name)
         );
       });
+  }
+
+  private validateDateRange(
+    startDate?: string,
+    endDate?: string,
+    lang?: string,
+  ): void {
+    if (startDate && endDate && new Date(endDate) <= new Date(startDate)) {
+      throw new BadRequestException(
+        this.i18n.translate('tournaments.INVALID_DATE_RANGE', { lang }),
+      );
+    }
   }
 
   private resolvePlatformFeePercent(planId: string): number {

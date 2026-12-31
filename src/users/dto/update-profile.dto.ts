@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -23,8 +24,8 @@ export class UpdateProfileDto {
   email?: string;
 
   @ApiPropertyOptional({ example: 'https://example.com/avatar.jpg' })
-  @IsString()
   @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(500)
   avatarUrl?: string;
 

@@ -172,4 +172,30 @@ describe('UsersService', () => {
     expect(cachedUser.name).toBe('João');
     expect(cacheManager.del).not.toHaveBeenCalled();
   });
+
+  it('forwards actorId to AuditService on changePlan', async () => {
+    const auditMock = { log: jest.fn().mockResolvedValue(undefined) };
+    const serviceWithAudit = new UsersService(
+      repo as unknown as Repository<User>,
+      i18n as unknown as I18nService,
+      cacheManager as unknown as Cache,
+      auditMock as never,
+    );
+    repo.findOne.mockResolvedValue(baseUser);
+
+    await serviceWithAudit.changePlan(
+      baseUser.id,
+      UserPlan.PRO,
+      'pt-br',
+      'admin-99',
+    );
+
+    expect(auditMock.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'admin-99',
+        action: 'users.plan_changed',
+        resourceId: baseUser.id,
+      }),
+    );
+  });
 });

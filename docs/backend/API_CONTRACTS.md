@@ -12,9 +12,9 @@ npm run openapi:export
 npm run contracts:generate
 ```
 
-- **Especificação OpenAPI:** [docs/openapi.json](../openapi.json) (também servida ao vivo em `GET /api-json` e Swagger UI em `GET /api`).
-- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts).
-- **Guia legível para o front:** [docs/FRONTEND_API_GUIDE.md](../FRONTEND_API_GUIDE.md).
+- **Especificação OpenAPI:** [docs/openapi.json](../openapi.json) (também servida ao vivo em `GET /api-json` e Swagger UI em `GET /api` quando `SWAGGER_ENABLED=true`).
+- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts) (**89 paths**, **118 operações**, **45 schemas**, **17 tags**).
+- **Guia legível para o front:** [docs/FRONTEND_LAUNCH_GUIDE.md](../FRONTEND_LAUNCH_GUIDE.md).
 
 ## 2. Padrões Transversais de Contrato
 
@@ -108,12 +108,13 @@ npm run contracts:generate
 
 ### Convites e Inscrições Pagas
 - `POST /tournaments/join/:inviteCode` *(JWT — body opcional `{ name? }`)*
-- `POST /tournaments/:id/participants/:participantId/confirm-payment` *(JWT — dono ou Admin)*
+- `POST /tournaments/:id/participants/entry-checkout` *(JWT, 20 req/min — gera sessão Mercado Pago para taxa de inscrição `pending_payment`)*
+- `POST /tournaments/:id/participants/:participantId/confirm-payment` *(JWT — dono ou Admin; confirma e notifica inscrito)*
 - `PATCH /tournaments/:id/matches/:matchId/result` *(JWT — dono ou Admin; corrige placar de confronto finalizado)*
 - `POST /matches/join/:inviteCode` *(JWT)*
 
 ### Recuperação de Senha, Sessões, Coleções, Perfil Público & Rankings
-- `POST /auth/forgot-password` (`{ email }`) *(5 req/min; retorna `sandboxResetToken` fora de produção)*
+- `POST /auth/forgot-password` (`{ email }`) *(5 req/min; envia e-mail via Resend ou retorna `sandboxResetToken` fora de produção)*
 - `POST /auth/reset-password` (`{ token, newPassword }`) *(5 req/min; token SHA-256 one-time, TTL 15m)*
 - `POST /library/:id/sessions`, `GET /library/:id/sessions`, `DELETE /library/:id/sessions/:sessionId` *(JWT — atualiza `playtimeMinutes` em transação)*
 - `GET /collections/public` *(Público)*, `GET /collections`, `POST /collections`, `GET /collections/:id` *(JWT opcional para públicas)*, `PATCH /collections/:id`, `DELETE /collections/:id`, `POST /collections/:id/items`, `DELETE /collections/:id/items/:gameId`
@@ -121,12 +122,13 @@ npm run contracts:generate
 - `GET /users/me/activity?limit=` *(JWT — feed cronológico unificado)*
 - `GET /rankings?gameId=&category=&limit=` *(Público, cacheado 2 min)*
 - `POST /tournaments/:id/participants/check-in` *(JWT — check-in pré-torneio do inscrito)*
-- `GET /billing/coupons/validate?code=&planId=` *(Público — prévia de desconto)*
+- `GET /billing/coupons/validate?code=&planId=` *(Público, 20 req/min — prévia de desconto)*
 - `POST/GET/PATCH/DELETE /billing/admin/coupons` *(Admin)*
+- `POST /billing/admin/reconcile` *(Admin — expira assinaturas canceladas e libera ingressos pendentes > 30 min)*
 - `GET /audit-logs?action=&resourceType=&actorId=&page=&limit=` *(Admin)*
 
 > **Observações:**
 > - `POST /tournaments/:id/matches/:matchId/result` exige `status === 'in_progress'` e retorna o objeto **`Tournament` completo** atualizado.
-> - `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors` (planos `pro`/`enterprise`) e `entryFeeCents` (`platformFeePercent`: `10%` Free/Basic, `5%` Pro, `0%` Enterprise).
+> - `POST /tournaments` e `PATCH /tournaments/:id` aceitam `sponsors` (planos `pro`/`enterprise`) e `entryFeeCents` (`platformFeePercent`: `10%` Free/Basic, `5%` Pro, `0%` Enterprise) e validam `endDate > startDate`.
 > - `GET /plans/my-plan` inclui `showAds: boolean` derivado de `!features.adFree`.
-> - `POST /auth/forgot-password` ainda não está implementado (requer infraestrutura de e-mail transacional).
+> - `PATCH /users/me` exige `http://` ou `https://` em `avatarUrl` (bloqueia URLs `javascript:`/`data:`).

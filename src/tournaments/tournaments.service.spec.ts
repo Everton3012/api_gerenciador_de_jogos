@@ -10,10 +10,12 @@ import type { GamesService } from '../games/games.service';
 import type { PlansService } from '../plans/plans.service';
 import type { User } from '../users/entities/user.entity';
 import {
+  ParticipantPaymentStatus,
   TournamentFormat,
   TournamentMatchStatus,
   TournamentStatus,
 } from './enums';
+import type { MercadoPagoProvider } from '../billing/providers/mercado-pago.provider';
 import { UserPlan, UserProvider, UserRole } from '../users/enums';
 import { GameCategory, ScoringType } from '../games/enums';
 
@@ -423,5 +425,76 @@ describe('TournamentsService', () => {
     // Mesmo ambos com 3 pontos e Beta com saldo +4 vs +1, Alpha fica à frente pelo confronto direto
     expect(standings[0].participantId).toBe('p1');
     expect(standings[1].participantId).toBe('p2');
+  });
+
+  it('rejects tournament creation when endDate is before or equal to startDate', async () => {
+    await expect(
+      service.create(
+        {
+          name: 'Copa Datas Inválidas',
+          gameId: game.id,
+          startDate: '2027-02-10T18:00:00.000Z',
+          endDate: '2027-02-09T18:00:00.000Z',
+        },
+        owner,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('generates Mercado Pago entry checkout session for pending paid participant', async () => {
+    const mpMock = {
+      createCheckoutSession: jest.fn().mockResolvedValue({
+        externalSubscriptionId: 'mp_sbx_entry',
+        checkoutUrl: 'http://localhost:3001/billing/checkout?ref=entry_abc',
+        isSandbox: true,
+      }),
+    };
+
+    const serviceWithMp = new TournamentsService(
+      tournamentsRepo as unknown as Repository<Tournament>,
+      participantsRepo as unknown as Repository<TournamentParticipant>,
+      matchesRepo as unknown as Repository<TournamentMatch>,
+      gamesService as unknown as GamesService,
+      plansService as unknown as PlansService,
+      dataSource as unknown as DataSource,
+      i18n as unknown as I18nService,
+      cacheManager as unknown as Cache,
+      undefined,
+      mpMock as unknown as MercadoPagoProvider,
+    );
+
+    const player = makeUser('player-paid');
+    tournamentsRepo.findOne.mockResolvedValueOnce({
+      id: 't-paid',
+      name: 'Copa Premiada',
+      status: TournamentStatus.REGISTRATION_OPEN,
+      entryFeeCents: 2500,
+      participants: [
+        {
+          id: 'part-1',
+          userId: player.id,
+          paymentStatus: ParticipantPaymentStatus.PENDING_PAYMENT,
+          entryPaymentReference: 'entry_abc123',
+        },
+      ],
+    });
+
+    const checkout = await serviceWithMp.createEntryCheckout('t-paid', player);
+    expect(checkout).toEqual({
+      participantId: 'part-1',
+      tournamentId: 't-paid',
+      entryPaymentReference: 'entry_abc123',
+      amountCents: 2500,
+      currency: 'BRL',
+      isSandbox: true,
+      checkoutUrl: 'http://localhost:3001/billing/checkout?ref=entry_abc',
+    });
+    expect(mpMock.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        itemTitle: 'Inscrição: Copa Premiada',
+        externalReference: 'entry_abc123',
+        amountCents: 2500,
+      }),
+    );
   });
 });

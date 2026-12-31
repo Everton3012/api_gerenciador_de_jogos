@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BillingModule } from '../billing/billing.module';
 import { TournamentsController } from './tournaments.controller';
 import { TournamentsService } from './tournaments.service';
 import { Tournament } from './entities/tournament.entity';
@@ -19,6 +20,7 @@ import { PlansModule } from '../plans/plans.module';
     GamesModule,
     PlansModule,
     NotificationsModule,
+    BillingModule,
   ],
   controllers: [TournamentsController],
   providers: [TournamentsService],

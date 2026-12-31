@@ -1,6 +1,7 @@
 import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { sanitizeLogUrl } from '../utils/string.util';
 
 export interface RequestWithId extends Request {
   requestId?: string;
@@ -24,8 +25,9 @@ export class RequestIdMiddleware implements NestMiddleware {
         return;
       }
       const durationMs = Date.now() - startedAt;
+      const safePath = sanitizeLogUrl(req.originalUrl || req.url);
       this.logger.log(
-        `[${requestId}] ${req.method} ${req.originalUrl || req.url} ${res.statusCode} ${durationMs}ms`,
+        `[${requestId}] ${req.method} ${safePath} ${res.statusCode} ${durationMs}ms`,
       );
     });
 

@@ -13,6 +13,7 @@ import { I18nService } from 'nestjs-i18n';
 import { DataSource, Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { MercadoPagoProvider } from '../billing/providers/mercado-pago.provider';
+import { MailService } from '../common/mail/mail.service';
 import { assertOwnerOrAdmin } from '../common/utils/ownership.util';
 import { generateCode } from '../common/utils/string.util';
 import { NotificationType } from '../notifications/enums/notification-type.enum';
@@ -69,6 +70,7 @@ export class TicketsService {
     private readonly dataSource: DataSource,
     private readonly i18n: I18nService,
     @Optional() private readonly auditService?: AuditService,
+    @Optional() private readonly mailService?: MailService,
   ) {}
 
   async createBatch(
@@ -185,7 +187,8 @@ export class TicketsService {
   ): Promise<TicketCheckoutResponse> {
     const orderReference = `tkt_${currentUser.id.slice(0, 8)}_${Date.now()}_${randomUUID().slice(0, 8)}`;
 
-    const result = await this.dataSource.transaction(async (manager) => {
+    // 1. Transação rápida: reserva atômica de estoque e criação dos ingressos sem travar o banco em chamada HTTP externa
+    const reserved = await this.dataSource.transaction(async (manager) => {
       const batch = await manager.findOne(TicketBatch, {
         where: { id: dto.batchId },
         relations: ['tournament'],
@@ -235,22 +238,6 @@ export class TicketsService {
         ? 0
         : Math.round((batch.priceCents * feePercent) / 100);
 
-      let checkoutUrl: string | null = null;
-      let isSandbox = true;
-
-      if (!isFree) {
-        const session = await this.mercadoPagoProvider.createCheckoutSession({
-          planId: batch.id,
-          planName: `Ingresso: ${batch.name} (${dto.quantity}x)`,
-          amountCents: totalAmountCents,
-          currency: batch.currency,
-          payerEmail: currentUser.email,
-          externalReference: orderReference,
-        });
-        checkoutUrl = session.checkoutUrl;
-        isSandbox = session.isSandbox;
-      }
-
       const status = isFree ? TicketStatus.VALID : TicketStatus.PENDING;
       const drafts = Array.from({ length: dto.quantity }, () =>
         manager.create(Ticket, {
@@ -262,8 +249,8 @@ export class TicketsService {
           status,
           unitPriceCents: batch.priceCents,
           platformFeeCents: unitFeeCents,
-          isSandbox,
-          checkoutUrl,
+          isSandbox: true,
+          checkoutUrl: null,
         }),
       );
 
@@ -272,33 +259,83 @@ export class TicketsService {
         batch,
         tickets,
         totalAmountCents,
+        isFree,
         status,
-        isSandbox,
-        checkoutUrl,
       };
     });
 
-    if (result.status === TicketStatus.VALID) {
+    let checkoutUrl: string | null = null;
+    let isSandbox = true;
+
+    // 2. Chamada externa ao Mercado Pago fora da transação; em caso de falha, compensa liberando estoque
+    if (!reserved.isFree) {
+      try {
+        const session = await this.mercadoPagoProvider.createCheckoutSession({
+          planId: reserved.batch.id,
+          planName: reserved.batch.name,
+          itemTitle: `Ingresso: ${reserved.batch.name} (${dto.quantity}x)`,
+          amountCents: reserved.totalAmountCents,
+          currency: reserved.batch.currency,
+          payerEmail: currentUser.email,
+          externalReference: orderReference,
+        });
+        checkoutUrl = session.checkoutUrl;
+        isSandbox = session.isSandbox;
+
+        await this.ticketsRepository.update(
+          { orderReference },
+          { checkoutUrl, isSandbox },
+        );
+        for (const t of reserved.tickets) {
+          t.checkoutUrl = checkoutUrl;
+          t.isSandbox = isSandbox;
+        }
+      } catch (error) {
+        await this.dataSource
+          .transaction(async (manager) => {
+            await manager.update(
+              Ticket,
+              { orderReference, status: TicketStatus.PENDING },
+              { status: TicketStatus.CANCELLED },
+            );
+            await manager
+              .createQueryBuilder()
+              .update(TicketBatch)
+              .set({
+                quantitySold: () =>
+                  `GREATEST(0, "quantitySold" - ${dto.quantity})`,
+              })
+              .where('id = :id', { id: reserved.batch.id })
+              .execute();
+          })
+          .catch(() => {});
+        throw error;
+      }
+    }
+
+    if (reserved.status === TicketStatus.VALID) {
+      const tournamentName = reserved.batch.tournament?.name ?? 'evento';
       await this.notifyTicketConfirmed(
         currentUser.id,
-        result.batch.tournament?.name ?? 'evento',
-        result.tickets.length,
-        result.batch.tournamentId,
+        tournamentName,
+        reserved.tickets.length,
+        reserved.batch.tournamentId,
+        currentUser.email,
       );
     }
 
     return {
       orderReference,
-      batchId: result.batch.id,
-      tournamentId: result.batch.tournamentId,
+      batchId: reserved.batch.id,
+      tournamentId: reserved.batch.tournamentId,
       quantity: dto.quantity,
-      unitPriceCents: result.batch.priceCents,
-      totalAmountCents: result.totalAmountCents,
-      currency: result.batch.currency,
-      status: result.status,
-      isSandbox: result.isSandbox,
-      checkoutUrl: result.checkoutUrl,
-      tickets: result.tickets,
+      unitPriceCents: reserved.batch.priceCents,
+      totalAmountCents: reserved.totalAmountCents,
+      currency: reserved.batch.currency,
+      status: reserved.status,
+      isSandbox,
+      checkoutUrl,
+      tickets: reserved.tickets,
     };
   }
 
@@ -340,17 +377,20 @@ export class TicketsService {
       );
     }
 
-    await this.ticketsRepository.update(
+    const updateResult = await this.ticketsRepository.update(
       { orderReference, status: TicketStatus.PENDING },
       { status: TicketStatus.VALID },
     );
 
-    await this.notifyTicketConfirmed(
-      first.buyerId,
-      first.tournament?.name ?? 'evento',
-      tickets.length,
-      first.tournamentId,
-    );
+    if ((updateResult.affected ?? 0) > 0) {
+      await this.notifyTicketConfirmed(
+        first.buyerId,
+        first.tournament?.name ?? 'evento',
+        tickets.length,
+        first.tournamentId,
+        currentUser.email,
+      );
+    }
 
     return this.ticketsRepository.find({
       where: { orderReference },
@@ -521,6 +561,7 @@ export class TicketsService {
     tournamentName: string,
     quantity: number,
     tournamentId: string,
+    toEmail?: string,
   ): Promise<void> {
     await this.notificationsService
       .notify({
@@ -533,5 +574,11 @@ export class TicketsService {
       .catch(() => {
         // Não bloqueia confirmação do ingresso
       });
+
+    if (toEmail) {
+      await this.mailService
+        ?.sendTicketConfirmedEmail(toEmail, tournamentName, quantity)
+        .catch(() => {});
+    }
   }
 }

@@ -18,5 +18,7 @@
   "MATCH_ALREADY_FINISHED": "Este partido del torneo ya finalizó",
   "KNOCKOUT_DRAW_NOT_ALLOWED": "No se permiten empates en torneos de eliminación directa",
   "DRAW_NOT_ALLOWED": "No se permiten empates para este juego",
-  "INVALID_STATUS_TRANSITION": "Transición de estado inválida de \"{from}\" a \"{to}\""
+  "INVALID_STATUS_TRANSITION": "Transición de estado inválida de \"{from}\" a \"{to}\"",
+  "INVALID_DATE_RANGE": "La fecha de finalización debe ser posterior a la fecha de inicio",
+  "ENTRY_CHECKOUT_UNAVAILABLE": "Servicio de pago de inscripción no disponible en este momento"
 }

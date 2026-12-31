@@ -1,6 +1,6 @@
 # Relatório de Testes e Verificação — API Gerenciador de Jogos
 
-Data da última verificação: `2026-12-29`
+Data da última verificação: `2026-12-31`
 Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.3.31`** / **PostgreSQL 16 (Docker)**
 
 ---
@@ -12,24 +12,24 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Formatação | `npm run format` | `0` | Código formatado com Prettier |
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
-| Build | `npm run build` | `0` | `dist/` compilado + i18n (`ads`, `billing`, `tournaments`, etc.) copiados |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **87 paths**, **45 schemas**, **17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`) |
+| Build | `npm run build` | `0` | `dist/` compilado (`main.js`, `typeorm.config.js`, `bootstrap-admin.js`, 13 JSONs i18n em cada idioma) |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **89 paths, 118 operações, 45 schemas, 17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`), zero rotas admin sem auth |
 
 ---
 
 ## 2. Testes Unitários e de Segurança (`--maxWorkers=2 --coverage`)
 
-- **Suítes:** `24 passed, 24 total` (incluindo `audit`, `common-utils`, `collections`, `rankings`, `tickets`, `comments`, `notifications`)
-- **Testes:** `116 passed, 116 total`
+- **Suítes:** `24 passed, 24 total` (incluindo segurança/XSS/masking, `env.validation` produção, `billing` rollback/reconciliação/estoque, `tickets` compensação externa, `tournaments` `entry-checkout`/datas, `users` `actorId` em auditoria)
+- **Testes:** `127 passed, 127 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `47.79%` |
-| Branches | `39.98%` |
-| Functions | `40.62%` |
-| Lines | `48.10%` |
+| Statements | `48.23%` |
+| Branches | `40.42%` |
+| Functions | `40.52%` |
+| Lines | `48.55%` |
 
 ---
 
@@ -54,9 +54,8 @@ npm run migration:run
 
 Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `5433`, `.env.test` com `NODE_ENV=test`).
 
-- **Suítes:** `12 passed, 12 total`
-- **Testes:** `39 passed, 39 total`
-- **Exit Code:** `0`
+- **Última execução completa (`2026-12-29`, 16 migrações inalteradas):** `12 passed, 12 total` suítes, `39 passed, 39 total` testes (`Exit Code 0`).
+- **Nota (`2026-12-31`):** na revisão pré-lançamento não houve alteração de schema/migração; o Docker Desktop encontrava-se desligado localmente (portas `5432`/`5433` fechadas), portanto reexecute `docker compose up -d; $env:NODE_ENV='test'; npm run test:e2e` após iniciar o Docker Desktop (e no GitHub Actions o job `e2e` agora roda automaticamente com PostgreSQL 16).
 - **Suítes aprovadas:** `tournaments`, `matches`, `auth`, `users`, `auth-strategies`, `oauth-full`, `library`, `user-permissions`, `games`, `plans-validation`, `plans`, `app`.
 
 ### Bug real encontrado e corrigido durante o E2E

@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
   ApiHeader,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -107,6 +108,13 @@ export class UsersController {
   @ApiOperation({
     summary:
       'Linha do tempo unificada de atividades recentes do usuário (sessões, ingressos, torneios, comentários, assinaturas)',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    example: 20,
+    description: 'Quantidade de itens (1..50)',
   })
   @ApiResponse({ status: 200, description: 'Feed cronológico de atividades' })
   getMyActivity(@CurrentUser() user: User, @Query('limit') limit?: string) {
@@ -215,8 +223,18 @@ export class UsersController {
     @I18nLang() lang: string,
   ) {
     if (changePlanDto.plan === UserPlan.ENTERPRISE) {
-      return this.usersService.upgradeToEnterprise(id, currentUser.role, lang);
+      return this.usersService.upgradeToEnterprise(
+        id,
+        currentUser.role,
+        lang,
+        currentUser.id,
+      );
     }
-    return this.usersService.changePlan(id, changePlanDto.plan, lang);
+    return this.usersService.changePlan(
+      id,
+      changePlanDto.plan,
+      lang,
+      currentUser.id,
+    );
   }
 }

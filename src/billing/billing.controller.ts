@@ -44,6 +44,7 @@ export class BillingController {
   constructor(private readonly billingService: BillingService) {}
 
   @Get('coupons/validate')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({
     summary: 'Validar cupom promocional e simular desconto para um plano',
   })
@@ -130,11 +131,26 @@ export class BillingController {
     @Body() payload: MercadoPagoWebhookPayload,
     @Headers('x-signature') xSignature?: string,
     @Headers('x-request-id') xRequestId?: string,
+    @Query('data.id') queryDataId?: string,
   ) {
     return this.billingService.handleMercadoPagoWebhook(payload, {
       xSignature,
       xRequestId,
+      queryDataId,
     });
+  }
+
+  @Post('admin/reconcile')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Reconciliar assinaturas canceladas expiradas e liberar ingressos pendentes abandonados (Admin)',
+  })
+  reconcileExpired(@CurrentUser() user: User) {
+    return this.billingService.reconcileExpired(user.id);
   }
 
   @Get('admin/subscriptions')

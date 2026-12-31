@@ -18,5 +18,7 @@
   "MATCH_ALREADY_FINISHED": "Este confronto já foi finalizado",
   "KNOCKOUT_DRAW_NOT_ALLOWED": "Empates não são permitidos em campeonatos de mata-mata",
   "DRAW_NOT_ALLOWED": "Empates não são permitidos para este jogo",
-  "INVALID_STATUS_TRANSITION": "Transição de status inválida de \"{from}\" para \"{to}\""
+  "INVALID_STATUS_TRANSITION": "Transição de status inválida de \"{from}\" para \"{to}\"",
+  "INVALID_DATE_RANGE": "A data de término deve ser posterior à data de início",
+  "ENTRY_CHECKOUT_UNAVAILABLE": "Serviço de checkout de inscrição indisponível no momento"
 }

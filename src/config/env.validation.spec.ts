@@ -56,5 +56,46 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...validBase, DATABASE_SSL: 'yes' })).toThrow(
       /DATABASE_SSL/,
     );
+    expect(() => validateEnv({ ...validBase, TRUST_PROXY: '-1' })).toThrow(
+      /TRUST_PROXY/,
+    );
+    expect(() => validateEnv({ ...validBase, DATABASE_POOL_MAX: '0' })).toThrow(
+      /DATABASE_POOL_MAX/,
+    );
+  });
+
+  it('rejects placeholders, sandbox mode, and unsigned MP live mode in production', () => {
+    const prodValid = {
+      ...validBase,
+      NODE_ENV: 'production',
+      JWT_SECRET: 'x'.repeat(40),
+      JWT_REFRESH_SECRET: 'y'.repeat(40),
+      TRUST_PROXY: '1',
+      SWAGGER_ENABLED: 'false',
+      DATABASE_POOL_MAX: '20',
+    };
+
+    expect(() => validateEnv(prodValid)).not.toThrow();
+
+    expect(() =>
+      validateEnv({
+        ...prodValid,
+        JWT_SECRET: 'change-me-to-a-strong-random-secret-value',
+      }),
+    ).toThrow(/default placeholder/);
+
+    expect(() =>
+      validateEnv({
+        ...prodValid,
+        BILLING_SANDBOX_MODE: 'true',
+      }),
+    ).toThrow(/BILLING_SANDBOX_MODE/);
+
+    expect(() =>
+      validateEnv({
+        ...prodValid,
+        MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-live-token',
+      }),
+    ).toThrow(/MERCADO_PAGO_WEBHOOK_SECRET/);
   });
 });

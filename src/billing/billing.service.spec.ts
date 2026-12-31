@@ -17,6 +17,7 @@ import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
 import { Subscription } from './entities/subscription.entity';
 import { BillingProvider, SubscriptionStatus } from './enums';
 import { MercadoPagoProvider } from './providers/mercado-pago.provider';
+import { TicketStatus } from '../tickets/enums/ticket-status.enum';
 
 function makeUser(
   id = '11111111-1111-4111-8111-111111111111',
@@ -61,6 +62,13 @@ describe('BillingService & MercadoPagoProvider', () => {
     create: jest.Mock;
     save: jest.Mock;
     update: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  };
+  let batchQb: {
+    update: jest.Mock;
+    set: jest.Mock;
+    where: jest.Mock;
+    execute: jest.Mock;
   };
   let couponRepo: {
     findOne: jest.Mock;
@@ -104,6 +112,13 @@ describe('BillingService & MercadoPagoProvider', () => {
       }),
     };
 
+    batchQb = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+
     manager = {
       find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue(null),
@@ -114,6 +129,7 @@ describe('BillingService & MercadoPagoProvider', () => {
         ...data,
       })),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
+      createQueryBuilder: jest.fn(() => batchQb),
     };
 
     const couponQb = {
@@ -345,7 +361,13 @@ describe('BillingService & MercadoPagoProvider', () => {
   it('processes unified webhook for tickets (tkt_*) and tournament entries (entry_*)', async () => {
     manager.findOne.mockResolvedValueOnce(null);
     manager.find.mockResolvedValueOnce([
-      { id: 'tk-1', buyerId: 'buyer-1', tournamentId: 't-1' },
+      {
+        id: 'tk-1',
+        batchId: 'b-1',
+        buyerId: 'buyer-1',
+        tournamentId: 't-1',
+        status: TicketStatus.PENDING,
+      },
     ]);
 
     const tktRes = await service.handleMercadoPagoWebhook(
@@ -391,5 +413,115 @@ describe('BillingService & MercadoPagoProvider', () => {
     expect(cacheManager.del).toHaveBeenCalledWith(
       CACHE_KEYS.TOURNAMENT_BY_ID('t-1'),
     );
+  });
+
+  it('releases ticket batch stock on refund webhook without downgrading checked-in tickets', async () => {
+    manager.findOne.mockResolvedValueOnce(null);
+    manager.find.mockResolvedValueOnce([
+      {
+        id: 'tk-pending',
+        batchId: 'batch-1',
+        buyerId: 'buyer-1',
+        tournamentId: 't-1',
+        status: TicketStatus.PENDING,
+      },
+      {
+        id: 'tk-checked',
+        batchId: 'batch-1',
+        buyerId: 'buyer-1',
+        tournamentId: 't-1',
+        status: TicketStatus.CHECKED_IN,
+      },
+    ]);
+
+    await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-refund-1',
+        type: 'payment',
+        data: {
+          id: 'pay-ref-1',
+          status: 'refunded',
+          external_reference: 'tkt_refund_order',
+        },
+      },
+      {},
+    );
+
+    expect(batchQb.execute).toHaveBeenCalledTimes(1);
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: expect.anything() }),
+      { status: TicketStatus.REFUNDED },
+    );
+  });
+
+  it('rolls back coupon reservation when subscription save fails', async () => {
+    couponRepo.findOne.mockResolvedValueOnce({
+      id: 'cp-rollback',
+      code: 'FAIL10',
+      discountPercent: 10,
+      discountCents: null,
+      maxUses: 5,
+      usedCount: 0,
+      applicablePlans: null,
+      expiresAt: null,
+      isActive: true,
+    });
+    subscriptionsRepo.save.mockRejectedValueOnce(new Error('DB write error'));
+
+    await expect(
+      service.createCheckout(makeUser(), {
+        planId: 'pro',
+        couponCode: 'FAIL10',
+      }),
+    ).rejects.toThrow('DB write error');
+
+    // First call increments usedCount, second call decrements it on failure
+    expect(couponRepo.createQueryBuilder).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles expired subscriptions and releases abandoned pending tickets', async () => {
+    manager.find
+      .mockResolvedValueOnce([
+        {
+          id: 'sub-exp-1',
+          userId: 'u-exp',
+          planId: 'pro',
+          status: SubscriptionStatus.ACTIVE,
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: new Date(Date.now() - 60_000),
+          cancelledAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'tk-stale-1',
+          batchId: 'batch-9',
+          orderReference: 'tkt_old_1',
+          status: TicketStatus.PENDING,
+        },
+        {
+          id: 'tk-stale-2',
+          batchId: 'batch-9',
+          orderReference: 'tkt_old_1',
+          status: TicketStatus.PENDING,
+        },
+      ]);
+
+    const res = await service.reconcileExpired('admin-1');
+    expect(res).toEqual({
+      expiredSubscriptions: 1,
+      releasedTickets: 2,
+      releasedOrders: 1,
+    });
+    expect(manager.update).toHaveBeenCalledWith(
+      User,
+      { id: 'u-exp' },
+      { plan: UserPlan.FREE },
+    );
+    expect(cacheManager.del).toHaveBeenCalledWith(
+      CACHE_KEYS.USER_PLAN('u-exp'),
+    );
+    expect(batchQb.execute).toHaveBeenCalledTimes(1);
   });
 });

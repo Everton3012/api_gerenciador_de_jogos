@@ -6,9 +6,10 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 import type { RequestWithId } from '../middleware/request-id.middleware';
+import { sanitizeLogUrl } from '../utils/string.util';
 
 interface PostgresDriverError {
   code?: string;
@@ -23,10 +24,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<RequestWithId>();
+    const safePath = sanitizeLogUrl(request.url ?? '/');
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
     let error = 'Internal Server Error';
+    let extraFields: Record<string, unknown> | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -42,8 +45,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const body = exceptionResponse as Record<string, unknown>;
         if (typeof body.message === 'string' || Array.isArray(body.message)) {
           message = body.message as string | string[];
+        } else {
+          message = exception.message;
         }
         error = typeof body.error === 'string' ? body.error : exception.name;
+        if (typeof body.database === 'string') {
+          extraFields = {
+            status: body.status ?? 'error',
+            database: body.database,
+          };
+        }
       }
     } else if (exception instanceof QueryFailedError) {
       const driverError = exception.driverError as
@@ -54,22 +65,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error = mapped.error;
 
       this.logger.warn(
-        `Database query error (${driverError?.code ?? 'unknown'}) on ${request.method} ${request.url}`,
+        `Database query error (${driverError?.code ?? 'unknown'}) on ${request.method} ${safePath}`,
       );
     } else {
       const err =
         exception instanceof Error ? exception : new Error(String(exception));
       this.logger.error(
-        `Unhandled exception on ${request.method} ${request.url}: ${err.message}`,
+        `Unhandled exception on ${request.method} ${safePath}: ${err.message}`,
         process.env.NODE_ENV === 'production' ? undefined : err.stack,
       );
     }
 
     response.status(status).json({
+      ...(extraFields ?? {}),
       statusCode: status,
       error,
       message,
-      path: request.url,
+      path: safePath,
       requestId: request.requestId,
       timestamp: new Date().toISOString(),
     });
@@ -98,6 +110,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
           status: HttpStatus.BAD_REQUEST,
           error: 'Bad Request',
           message: 'Referenced record does not exist',
+        };
+      case '22001':
+        return {
+          status: HttpStatus.BAD_REQUEST,
+          error: 'Bad Request',
+          message: 'One or more values exceed the maximum allowed length',
+        };
+      case '23514':
+        return {
+          status: HttpStatus.BAD_REQUEST,
+          error: 'Bad Request',
+          message: 'Data violates a validation constraint',
         };
       default:
         return {

@@ -18,6 +18,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { I18nLang } from 'nestjs-i18n';
 import { TournamentsService } from './tournaments.service';
 import { CreateTournamentDto } from './dto/create-tournament.dto';
@@ -163,6 +164,26 @@ export class TournamentsController {
     @I18nLang() lang: string,
   ) {
     return this.tournamentsService.checkInParticipant(id, user, lang);
+  }
+
+  @Post(':id/participants/entry-checkout')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiOperation({
+    summary:
+      'Gerar link de checkout Mercado Pago para taxa de inscrição pendente do usuário autenticado',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Sessão de checkout de inscrição gerada',
+  })
+  createEntryCheckout(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+    @I18nLang() lang: string,
+  ) {
+    return this.tournamentsService.createEntryCheckout(id, user, lang);
   }
 
   @Post(':id/participants/:participantId/confirm-payment')

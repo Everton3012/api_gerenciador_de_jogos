@@ -168,6 +168,8 @@ export class UsersService {
         'provider',
         'providerId',
         'avatarUrl',
+        'username',
+        'isProfilePublic',
         'role',
         'plan',
         'isActive',
@@ -240,7 +242,19 @@ export class UsersService {
 
     const payload: Partial<User> = { ...updateUserDto };
     if (updateUserDto.email) {
-      payload.email = this.normalizeEmail(updateUserDto.email);
+      const normalizedEmail = this.normalizeEmail(updateUserDto.email);
+      if (normalizedEmail !== user.email) {
+        const emailOwner = await this.usersRepository.findOne({
+          where: { email: normalizedEmail },
+          select: ['id'],
+        });
+        if (emailOwner && emailOwner.id !== id) {
+          throw new ConflictException(
+            this.i18n.translate('users.EMAIL_IN_USE', { lang }),
+          );
+        }
+      }
+      payload.email = normalizedEmail;
     }
 
     if ('username' in updateUserDto && updateUserDto.username) {
@@ -370,6 +384,7 @@ export class UsersService {
     id: string,
     newPlan: UserPlan,
     lang?: string,
+    actorId?: string,
   ): Promise<User> {
     const user = await this.usersRepository.findOne({
       where: { id, deletedAt: IsNull() },
@@ -402,7 +417,7 @@ export class UsersService {
     await this.invalidateUserCaches(id, true);
 
     await this.auditService?.log({
-      actorId: null,
+      actorId: actorId ?? null,
       action: 'users.plan_changed',
       resourceType: 'user',
       resourceId: id,
@@ -474,7 +489,10 @@ export class UsersService {
           c.id::text AS id,
           ('Comentário em ' || c."targetType"::text) AS title,
           LEFT(c.content, 120) AS subtitle,
-          ('/' || c."targetType"::text || 's/' || c."targetId") AS "actionUrl",
+          (CASE
+            WHEN c."targetType"::text = 'match' THEN '/matches/'
+            ELSE '/' || c."targetType"::text || 's/'
+          END || c."targetId") AS "actionUrl",
           c."createdAt" AS "occurredAt"
         FROM comments c
         WHERE c."authorId" = $1 AND c."deletedAt" IS NULL
@@ -502,6 +520,7 @@ export class UsersService {
     id: string,
     actingUserRole: UserRole,
     lang?: string,
+    actorId?: string,
   ): Promise<User> {
     if (actingUserRole !== UserRole.ADMIN) {
       throw new BadRequestException(
@@ -509,7 +528,7 @@ export class UsersService {
       );
     }
 
-    return this.changePlan(id, UserPlan.ENTERPRISE, lang);
+    return this.changePlan(id, UserPlan.ENTERPRISE, lang, actorId);
   }
 
   async validatePassword(

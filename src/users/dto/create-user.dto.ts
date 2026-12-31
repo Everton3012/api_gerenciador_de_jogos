@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -43,8 +44,8 @@ export class CreateUserDto {
   providerId?: string;
 
   @ApiPropertyOptional({ example: 'https://example.com/avatar.jpg' })
-  @IsString()
   @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(500)
   avatarUrl?: string;
 

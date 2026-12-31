@@ -667,10 +667,12 @@
           },
           {
             "name": "limit",
-            "required": true,
+            "required": false,
             "in": "query",
+            "description": "Quantidade de itens (1..50)",
             "schema": {
-              "type": "string"
+              "example": 20,
+              "type": "number"
             }
           }
         ],
@@ -2465,6 +2467,35 @@
         ]
       }
     },
+    "/tournaments/{id}/participants/entry-checkout": {
+      "post": {
+        "operationId": "TournamentsController_createEntryCheckout",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sessão de checkout de inscrição gerada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gerar link de checkout Mercado Pago para taxa de inscrição pendente do usuário autenticado",
+        "tags": [
+          "tournaments"
+        ]
+      }
+    },
     "/tournaments/{id}/participants/{participantId}/confirm-payment": {
       "post": {
         "operationId": "TournamentsController_confirmParticipantPayment",
@@ -3228,6 +3259,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "data.id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3236,6 +3275,26 @@
           }
         },
         "summary": "Webhook idempotente do Mercado Pago (com validação HMAC em produção)",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/billing/admin/reconcile": {
+      "post": {
+        "operationId": "BillingController_reconcileExpired",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reconciliar assinaturas canceladas expiradas e liberar ingressos pendentes abandonados (Admin)",
         "tags": [
           "billing"
         ]

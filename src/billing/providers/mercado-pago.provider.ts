@@ -10,11 +10,14 @@ import { ConfigService } from '@nestjs/config';
 export interface CreateMercadoPagoCheckoutInput {
   planId: string;
   planName: string;
+  itemTitle?: string;
   amountCents: number;
   currency: string;
   payerEmail: string;
   externalReference: string;
 }
+
+const MERCADO_PAGO_TIMEOUT_MS = 10_000;
 
 export interface CreateMercadoPagoCheckoutOutput {
   externalSubscriptionId: string;
@@ -86,38 +89,51 @@ export class MercadoPagoProvider {
       .trim()
       .replace(/\/+$/, '');
 
-    const response = await fetch(
-      'https://api.mercadopago.com/checkout/preferences',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          items: [
-            {
-              id: input.planId,
-              title: `Plano ${input.planName} — Mensal`,
-              quantity: 1,
-              currency_id: input.currency,
-              unit_price: Number((input.amountCents / 100).toFixed(2)),
+    const title = input.itemTitle?.trim() || `Plano ${input.planName} — Mensal`;
+
+    let response: Response;
+    try {
+      response = await fetch(
+        'https://api.mercadopago.com/checkout/preferences',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            items: [
+              {
+                id: input.planId,
+                title,
+                quantity: 1,
+                currency_id: input.currency,
+                unit_price: Number((input.amountCents / 100).toFixed(2)),
+              },
+            ],
+            payer: {
+              email: input.payerEmail,
             },
-          ],
-          payer: {
-            email: input.payerEmail,
-          },
-          external_reference: input.externalReference,
-          back_urls: {
-            success: `${frontendUrl}/billing/success?ref=${encodeURIComponent(input.externalReference)}`,
-            failure: `${frontendUrl}/billing/failure?ref=${encodeURIComponent(input.externalReference)}`,
-            pending: `${frontendUrl}/billing/pending?ref=${encodeURIComponent(input.externalReference)}`,
-          },
-          notification_url: `${apiUrl}/billing/webhooks/mercadopago`,
-          auto_return: 'approved',
-        }),
-      },
-    );
+            external_reference: input.externalReference,
+            back_urls: {
+              success: `${frontendUrl}/billing/success?ref=${encodeURIComponent(input.externalReference)}`,
+              failure: `${frontendUrl}/billing/failure?ref=${encodeURIComponent(input.externalReference)}`,
+              pending: `${frontendUrl}/billing/pending?ref=${encodeURIComponent(input.externalReference)}`,
+            },
+            notification_url: `${apiUrl}/billing/webhooks/mercadopago`,
+            auto_return: 'approved',
+          }),
+          signal: AbortSignal.timeout(MERCADO_PAGO_TIMEOUT_MS),
+        },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Mercado Pago preference request failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      throw new ServiceUnavailableException(
+        'Mercado Pago checkout service temporarily unavailable',
+      );
+    }
 
     if (!response.ok) {
       this.logger.error(
@@ -160,14 +176,23 @@ export class MercadoPagoProvider {
       return null;
     }
 
-    const response = await fetch(
-      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          signal: AbortSignal.timeout(MERCADO_PAGO_TIMEOUT_MS),
         },
-      },
-    );
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to fetch Mercado Pago payment ${paymentId}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return null;
+    }
 
     if (!response.ok) {
       this.logger.warn(
@@ -230,11 +255,11 @@ export class MercadoPagoProvider {
 
     const ts = parts.get('ts');
     const v1 = parts.get('v1');
-    if (!ts || !v1) {
+    if (!ts || !v1 || v1.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(v1)) {
       throw new UnauthorizedException('Malformed Mercado Pago signature');
     }
 
-    const manifest = `id:${dataId};request-id:${xRequestId ?? ''};ts:${ts};`;
+    const manifest = `id:${dataId.toLowerCase()};request-id:${xRequestId ?? ''};ts:${ts};`;
     const expectedHex = createHmac('sha256', secret)
       .update(manifest)
       .digest('hex');

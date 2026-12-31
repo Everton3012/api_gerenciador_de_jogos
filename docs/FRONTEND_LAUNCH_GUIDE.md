@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**87 paths**, **45 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**89 paths**, **118 operações**, **45 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
 
 ---
 
@@ -108,10 +108,10 @@ Tokens JWT (`snake_case` no topo da resposta):
 | Método | Rota | Acesso | Rate Limit | Body / Retorno |
 |---|---|---|---|---|
 | `POST` | `/auth/register` | Público | `10 / 60s` | Body: `{ name, email, password }` (`min 6` no back, `min 8` no front) → `201` `{ access_token, refresh_token, user }` |
-| `POST` | `/auth/login` | Público | `10 / 60s` | Body: `{ email, password }` → `200` `{ access_token, refresh_token, user }` |
-| `GET` | `/auth/me` | JWT | Global | `200` `User` (inclui `plan`, `role`, `createdAt`, `updatedAt`; nunca inclui `password`) |
+| `POST` | `/auth/login` | Público | `10 / 60s` | Body: `{ email, password }` → `200` `{ access_token, refresh_token, user }` (`user` inclui `username`, `isProfilePublic`, `createdAt`, `updatedAt`) |
+| `GET` | `/auth/me` | JWT | Global | `200` `User` (inclui `plan`, `role`, `username`, `isProfilePublic`, `createdAt`, `updatedAt`; nunca inclui `password`) |
 | `POST` | `/auth/refresh` | Público | `20 / 60s` | Body: `{ refresh_token }` → `200` `{ access_token, refresh_token }` |
-| `POST` | `/auth/logout` | Público | Global | Body: `{ refresh_token }` → `200` (revoga o `jti` do refresh token) |
+| `POST` | `/auth/logout` | Público | `20 / 60s` | Body: `{ refresh_token }` → `200` (revoga o `jti` do refresh token) |
 | `POST` | `/auth/forgot-password` | Público | `5 / 60s` | Body: `{ email }` → `200` `{ message, sandboxResetToken? }` (token só retornado fora de produção) |
 | `POST` | `/auth/reset-password` | Público | `5 / 60s` | Body: `{ token, newPassword }` → `200` `{ message }` (uso único, TTL `15m`) |
 | `GET` | `/auth/google` | Público | Global | `302` para OAuth ou `503` se não configurado |
@@ -130,7 +130,7 @@ Tokens JWT (`snake_case` no topo da resposta):
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | `GET` | `/users/me` | JWT | Dados do usuário autenticado |
-| `PATCH` | `/users/me` | JWT | Atualiza **apenas** `{ name?, email?, avatarUrl? }` (`role`/`plan`/`isActive`/`emailVerified` retornam `400`) |
+| `PATCH` | `/users/me` | JWT | Atualiza **apenas** `{ name?, email?, avatarUrl?, username?, isProfilePublic? }` (`avatarUrl` exige protocolo `http://` ou `https://`; `role`/`plan`/`isActive`/`emailVerified` retornam `400`) |
 | `POST` | `/users/me/change-password` | JWT | Troca senha (`{ currentPassword, newPassword }`) |
 | `GET` | `/users/:id` | Próprio ou Admin | Detalha usuário |
 | `GET` | `/users` | Admin | Lista paginada (`role`, `plan`, `search`, `sortBy`, `sortOrder`) |
@@ -882,7 +882,8 @@ interface MatchExtras {
 |---|---|---|---|
 | `POST` | `/tournaments/join/:inviteCode` | JWT | Body opcional `{ name? }`. Se `entryFeeCents > 0`, cria com `paymentStatus: 'pending_payment'` |
 | `POST` | `/tournaments/:id/participants/check-in` | JWT (inscrito) | Realiza check-in pré-torneio do participante autenticado (exige inscrições abertas e pagamento confirmado/gratuito) |
-| `POST` | `/tournaments/:id/participants/:participantId/confirm-payment` | Dono ou Admin | Move `pending_payment` → `confirmed`, liberando o participante para o `POST /start` (também confirmado automaticamente pelo webhook `entry_*`) |
+| `POST` | `/tournaments/:id/participants/entry-checkout` | JWT (inscrito, `20 / 60s`) | Gera link de checkout Mercado Pago (`{ participantId, tournamentId, entryPaymentReference, amountCents, currency, isSandbox, checkoutUrl }`) para taxa de inscrição `pending_payment` |
+| `POST` | `/tournaments/:id/participants/:participantId/confirm-payment` | Dono ou Admin | Move `pending_payment` → `confirmed`, notifica o inscrito e libera para o `POST /start` (também confirmado automaticamente pelo webhook `entry_*`) |
 | `POST` | `/matches/join/:inviteCode` | JWT | Adiciona o usuário autenticado à partida (valida limite `game.maxPlayers` e duplicidade) |
 
 > **Notificação automática:** quando o organizador inicia o campeonato (`POST /tournaments/:id/start`), todos os participantes vinculados recebem automaticamente uma notificação `tournament_started`.
@@ -1383,10 +1384,11 @@ export function useActivityFeed() {
 }
 ```
 
-#### Audit Logs Financeiros e Administrativos (`GET /audit-logs` — Admin)
+#### Audit Logs Financeiros e Administrativos (`GET /audit-logs` & `POST /billing/admin/reconcile` — Admin)
 Para painéis de backoffice (`user.role === 'admin'`):
 - **`GET /audit-logs?action=&resourceType=&actorId=&page=1&limit=20`**
-- Registra automaticamente: `billing.checkout`, `billing.subscription_activated`, `billing.subscription_cancelled`, `billing.webhook_processed`, `billing.coupon_created`, `tickets.checked_in` e `users.plan_changed`.
+- **`POST /billing/admin/reconcile`** — dispara reconciliação imediata de assinaturas canceladas expiradas e liberação de estoque de ingressos `pending` abandonados (> 30 min), retornando `{ expiredSubscriptions, releasedTickets, releasedOrders }` (também executada automaticamente a cada 1h no backend).
+- Registra automaticamente: `billing.checkout`, `billing.subscription_activated`, `billing.subscription_cancelled`, `billing.webhook_processed`, `billing.coupon_created`, `billing.reconcile_expired`, `tickets.checked_in` e `users.plan_changed` (com `actorId` do Admin).
 
 ---
 
@@ -1402,8 +1404,8 @@ Para painéis de backoffice (`user.role === 'admin'`):
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
 9. **Esqueci a senha:** `/forgot-password` e `/reset-password` já podem chamar `POST /auth/forgot-password` e `POST /auth/reset-password` (em dev, a resposta traz `sandboxResetToken`).
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
-11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **87 paths / 45 schemas / 17 tags** atuais.
-12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'` e confirmar via botão do organizador (`confirm-payment`).
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **89 paths / 118 operações / 45 schemas / 17 tags** atuais.
+12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'`, gerar checkout via `POST /tournaments/:id/participants/entry-checkout` e confirmar via webhook `entry_*` ou botão do organizador (`confirm-payment`).
 13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
 14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.
 15. **Recuperação de senha:** testar `/forgot-password` → redirecionamento com `sandboxResetToken` → `/reset-password` → novo login (`200`) e reuso do mesmo token (`400`).
