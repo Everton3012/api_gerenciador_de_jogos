@@ -153,7 +153,10 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (this.configService.get<string>('NODE_ENV')?.trim() === 'test') {
+    if (
+      this.configService.get<string>('NODE_ENV')?.trim() === 'test' ||
+      process.env.VERCEL
+    ) {
       return;
     }
 

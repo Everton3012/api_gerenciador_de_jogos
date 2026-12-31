@@ -1,11 +1,29 @@
 import { Global, Module } from '@nestjs/common';
+import { existsSync } from 'node:fs';
+import * as path from 'node:path';
 import {
   AcceptLanguageResolver,
   HeaderResolver,
   I18nModule,
   QueryResolver,
 } from 'nestjs-i18n';
-import * as path from 'path';
+
+function resolveI18nPath(): string {
+  const candidates = [
+    path.join(__dirname, '../i18n'),
+    path.join(__dirname, 'i18n'),
+    path.join(process.cwd(), 'dist', 'i18n'),
+    path.join(process.cwd(), 'src', 'i18n'),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return path.join(__dirname, '../i18n');
+}
 
 @Global()
 @Module({
@@ -18,8 +36,8 @@ import * as path from 'path';
         'es-*': 'es',
       },
       loaderOptions: {
-        path: path.join(__dirname, '../i18n/'),
-        watch: process.env.NODE_ENV === 'development',
+        path: resolveI18nPath(),
+        watch: process.env.NODE_ENV === 'development' && !process.env.VERCEL,
       },
       resolvers: [
         { use: QueryResolver, options: ['lang'] },

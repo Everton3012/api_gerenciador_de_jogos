@@ -127,10 +127,11 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
   }
 
   if (nodeEnv === 'production') {
+    const vercelEnv = readEnvValue(config.VERCEL_ENV)?.toLowerCase();
     const sandboxFlag = readEnvValue(
       config.BILLING_SANDBOX_MODE,
     )?.toLowerCase();
-    if (sandboxFlag === 'true') {
+    if (sandboxFlag === 'true' && vercelEnv !== 'preview') {
       errors.push('BILLING_SANDBOX_MODE must not be "true" in production');
     }
 
