@@ -34,6 +34,51 @@
         ]
       }
     },
+    "/mobile/config": {
+      "get": {
+        "operationId": "AppController_getMobileConfig",
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "android",
+                "ios"
+              ],
+              "type": "string",
+              "example": "android"
+            }
+          },
+          {
+            "name": "x-app-platform",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-app-version",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuração mobile retornada"
+          }
+        },
+        "summary": "Configuração do aplicativo mobile (versão mínima, forceUpdate, manutenção e capabilities)",
+        "tags": [
+          "health"
+        ]
+      }
+    },
     "/auth/register": {
       "post": {
         "operationId": "AuthController_register",
@@ -2618,6 +2663,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryCheckoutDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Sessão de checkout de inscrição gerada"
@@ -2875,13 +2930,28 @@
     "/ads/config": {
       "get": {
         "operationId": "AdsController_getConfig",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "platform",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "web",
+                "android",
+                "ios"
+              ],
+              "type": "string",
+              "example": "web"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Configuração de exibição"
           }
         },
-        "summary": "Configuração de anúncios para o frontend (AdSense + diretos conforme plano adFree)",
+        "summary": "Configuração de anúncios para web (AdSense) e mobile (AdMob) + diretos conforme plano adFree",
         "tags": [
           "ads"
         ]
@@ -4067,6 +4137,113 @@
           }
         ],
         "summary": "Listar notificações do usuário autenticado (com unreadCount)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/devices": {
+      "get": {
+        "operationId": "NotificationsController_listDevices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dispositivos ativos do usuário"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar dispositivos mobile registrados para Push Notifications do usuário autenticado",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "post": {
+        "operationId": "NotificationsController_registerDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dispositivo registrado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Registrar ou atualizar token de dispositivo mobile (FCM, Expo Push ou APNs)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/devices/unregister": {
+      "post": {
+        "operationId": "NotificationsController_unregisterDevice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterDeviceTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status de desativação do token"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desativar token push do dispositivo (recomendado no logout do app)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/notifications/devices/{id}": {
+      "delete": {
+        "operationId": "NotificationsController_removeDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dispositivo removido"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remover dispositivo registrado por ID",
         "tags": [
           "notifications"
         ]
@@ -5692,6 +5869,16 @@
           "name"
         ]
       },
+      "EntryCheckoutDto": {
+        "type": "object",
+        "properties": {
+          "returnUrl": {
+            "type": "string",
+            "example": "jogosapp://billing",
+            "description": "URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS)"
+          }
+        }
+      },
       "RecordTournamentMatchResultDto": {
         "type": "object",
         "properties": {
@@ -5876,6 +6063,11 @@
             "type": "string",
             "example": "LANCAMENTO20",
             "description": "Cupom promocional opcional"
+          },
+          "returnUrl": {
+            "type": "string",
+            "example": "jogosapp://billing",
+            "description": "URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS ou URL web)"
           }
         },
         "required": [
@@ -6115,6 +6307,11 @@
             "example": 2,
             "minimum": 1,
             "maximum": 10
+          },
+          "returnUrl": {
+            "type": "string",
+            "example": "jogosapp://billing",
+            "description": "URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS)"
           }
         },
         "required": [
@@ -6176,6 +6373,59 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "RegisterDeviceTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+            "description": "Token push do dispositivo (FCM, APNs ou Expo Push Token)"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios",
+              "web"
+            ],
+            "example": "android"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fcm",
+              "expo",
+              "apns"
+            ],
+            "description": "Provedor push: fcm (Firebase), expo (Expo Push) ou apns (detectado automaticamente como expo para ExponentPushToken[...], padrão fcm)"
+          },
+          "deviceName": {
+            "type": "string",
+            "example": "Pixel 9 Pro"
+          },
+          "appVersion": {
+            "type": "string",
+            "example": "1.2.0"
+          }
+        },
+        "required": [
+          "token",
+          "platform"
+        ]
+      },
+      "UnregisterDeviceTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "example": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+            "description": "Token push do dispositivo a desativar no logout do app"
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "CreateCollectionDto": {

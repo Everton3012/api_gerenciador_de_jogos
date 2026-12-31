@@ -1,3 +1,4 @@
 {
-  "NOTIFICATION_NOT_FOUND": "Notificação {id} não encontrada"
+  "NOTIFICATION_NOT_FOUND": "Notificação {id} não encontrada",
+  "DEVICE_NOT_FOUND": "Dispositivo não encontrado"
 }

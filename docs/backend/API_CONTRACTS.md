@@ -13,8 +13,8 @@ npm run contracts:generate
 ```
 
 - **Especificação OpenAPI:** [docs/openapi.json](../openapi.json) (também servida ao vivo em `GET /api-json` e Swagger UI em `GET /api` quando `SWAGGER_ENABLED=true`).
-- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts) (**94 paths**, **123 operações**, **48 schemas**, **17 tags**).
-- **Guia legível para o front:** [docs/FRONTEND_LAUNCH_GUIDE.md](../FRONTEND_LAUNCH_GUIDE.md).
+- **Tipos TypeScript gerados:** [docs/contracts/api.types.d.ts](../contracts/api.types.d.ts) (**98 paths**, **128 operações**, **51 schemas**, **17 tags**).
+- **Guias legíveis:** [docs/FRONTEND_LAUNCH_GUIDE.md](../FRONTEND_LAUNCH_GUIDE.md) (Web Nuxt) e [docs/MOBILE_APP_GUIDE.md](../MOBILE_APP_GUIDE.md) (App Mobile Android/iOS).
 
 ## 2. Padrões Transversais de Contrato
 
@@ -26,9 +26,10 @@ npm run contracts:generate
 
 ## 3. Mapa Completo de Endpoints Reais
 
-### Health
+### Health & Mobile Config
 - `GET /` — Metadata da API
-- `GET /health` — Saúde da API e conectividade PostgreSQL (`200` / `503`)
+- `GET /health` — Saúde da API e conectividade PostgreSQL (`200` / `503`, `@SkipThrottle()`)
+- `GET /mobile/config?platform=android|ios` *(headers `X-App-Version`, `X-App-Platform`)* — Versão mínima semver, `forceUpdate`, `updateAvailable`, manutenção e capabilities (`@SkipThrottle()`)
 
 ### Auth (`/auth`)
 - `POST /auth/register` *(10 req/min)* — Cadastro público (`name`, `email`, `password`)
@@ -106,9 +107,10 @@ npm run contracts:generate
 - `PATCH /comments/:id` *(JWT — autor)*
 - `DELETE /comments/:id` *(JWT — autor, dono do recurso ou Admin; soft delete)*
 
-### Notifications (`/notifications`)
+### Notifications (`/notifications` & `/notifications/devices`)
 - `GET /notifications?page&limit` *(JWT — retorna `{ data, meta, unreadCount }`)*
 - `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` *(JWT)*
+- `GET /notifications/devices`, `POST /notifications/devices`, `POST /notifications/devices/unregister`, `DELETE /notifications/devices/:id` *(JWT — tokens Push FCM/Expo/APNs)*
 
 ### Convites e Inscrições Pagas
 - `POST /tournaments/join/:inviteCode` *(JWT — body opcional `{ name? }`)*

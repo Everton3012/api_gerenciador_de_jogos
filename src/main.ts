@@ -55,6 +55,8 @@ async function bootstrap() {
       'Accept-Language',
       'x-lang',
       'X-Request-Id',
+      'X-App-Version',
+      'X-App-Platform',
     ],
     exposedHeaders: ['X-Request-Id'],
     credentials: true,

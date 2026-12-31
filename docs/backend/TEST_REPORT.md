@@ -13,23 +13,23 @@ Runtime verificado: **Node.js `v26.13.1`** / **NestJS `12.7.6`** / **TypeORM `0.
 | Typecheck | `npm run typecheck` | `0` | Zero erros TypeScript (`tsc --noEmit`) |
 | Lint | `npm run lint:check` | `0` | Zero erros ESLint 10 |
 | Build | `npm run build` | `0` | `dist/` compilado (`main.js`, `typeorm.config.js`, `bootstrap-admin.js`, 13 JSONs i18n em cada idioma) |
-| Contratos OpenAPI | `npm run contracts:generate` | `0` | **94 paths, 123 operações, 48 schemas, 17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`), zero rotas admin sem auth |
+| Contratos OpenAPI | `npm run contracts:generate` | `0` | **98 paths, 128 operações, 51 schemas, 17 tags** (`docs/openapi.json` → `docs/contracts/api.types.d.ts`), zero rotas admin sem auth |
 
 ---
 
 ## 2. Testes Unitários e de Segurança (`--maxWorkers=2 --coverage`)
 
-- **Suítes:** `25 passed, 25 total` (incluindo `structured-rule.dto`, segurança/XSS/masking, `env.validation` produção, `plans` comercial + Enterprise inquiry + `planId`, `billing` cancelamento/CDC 7 dias/reativação/reconciliação/anti-dupla-assinatura, `tickets` compensação externa e bloqueio de sandbox cancelado, `tournaments` `customRules`/`entry-checkout`/datas/proteção BYE, `users` `actorId` em auditoria e `common-utils` slug fallback)
-- **Testes:** `139 passed, 139 total`
+- **Suítes:** `26 passed, 26 total` (incluindo `redirect.util` anti-open-redirect, `app.controller` `/mobile/config`, `ads` AdMob Android/iOS, `notifications` `device_tokens` + Push, `structured-rule.dto`, segurança/XSS/masking, `env.validation` produção, `plans`, `billing`, `tickets`, `tournaments`, `users`)
+- **Testes:** `146 passed, 146 total`
 - **Exit Code:** `0`
 
 ### Cobertura Global (`All files`)
 | Métrica | Percentual |
 |---|---|
-| Statements | `49.57%` |
-| Branches | `42.97%` |
-| Functions | `41.66%` |
-| Lines | `49.87%` |
+| Statements | `49.71%` |
+| Branches | `43.66%` |
+| Functions | `41.76%` |
+| Lines | `49.99%` |
 
 ---
 
@@ -39,7 +39,7 @@ Comando executado (`package.json` corrigido para Node 24+/ESM):
 ```powershell
 npm run migration:run
 ```
-- **Resultado:** `Exit Code 0` — **17/17 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
+- **Resultado:** `Exit Code 0` — **18/18 migrações** aplicadas no PostgreSQL 16 (`api_jogos_postgres_dev`), incluindo:
   - `1765600400000-AddPlanAdFreeAndAdsTable`
   - `1765600500000-CreateBillingTables`
   - `1765600600000-AddInviteCodesAndTicketsTables`
@@ -48,6 +48,7 @@ npm run migration:run
   - `1765600900000-AddUserPublicProfileColumns`
   - `1765601000000-CreatePromoCouponsAuditLogsAndCheckIn`
   - `1765601100000-AddPlanCommercialFieldsEnterpriseInquiriesCancellationAndRules`
+  - `1765601200000-AddMobileDeviceTokensAndBillingProviders`
 
 ---
 
@@ -55,7 +56,8 @@ npm run migration:run
 
 Banco isolado: `api_jogos_test` (container `api_jogos_postgres_test`, porta `5433`, `.env.test` com `NODE_ENV=test`).
 
-- **Execução verificada (`2026-12-31`, 17 migrações aplicadas):** `12 passed, 12 total` suítes, `39 passed, 39 total` testes (`Exit Code 0`).
+- **Execução verificada (`2026-12-31`, 18 migrações aplicadas):** `12 passed, 12 total` suítes, `39 passed, 39 total` testes (`Exit Code 0`).
+- **Smoke test Mobile ao vivo (porta `3099` → `api_jogos_dev`):** `MOBILE_SMOKE_ALL_OK` — `GET /mobile/config?platform=android` (`forceUpdate: true`, CORS `capacitor://localhost`), `GET /ads/config?platform=android` (`provider: admob_and_direct`), `POST/GET/DELETE /notifications/devices` (`provider: expo` auto-detectado, sem vazar `token`), `POST /notifications/devices/unregister` (`true`), `POST /billing/checkout` com `returnUrl: 'jogosapp://billing'` retornando deep link `jogosapp://billing/checkout?...`.
 - **Smoke test HTTP ao vivo (porta `3099` → `api_jogos_dev`):** `LAUNCH_SMOKE_ALL_OK` — `GET /plans/compare` (`free:Grátis,basic:R$ 24,90/mês,pro:R$ 59,90/mês,enterprise:Sob consulta`), `POST /plans/enterprise-inquiry` (`201`), `GET /games/rule-types` (`4` tipos), `GET /games` (regras estruturadas nos seedados), `PATCH /users/me` (`javascript:` bloqueado com `400`), `POST /games` (`BAD=400`, `OK=201` com 4 tipos), `POST /billing/checkout` (`enterprise=400`, `pro=5990`), `GET /billing/subscription` (`withinRefundWindow=true`), `POST /billing/subscription/cancel` + `/reactivate` (`200`), `POST /tournaments` (`customRules` + `platformFeePercent=5`) + `POST /tournaments/:id/participants/entry-checkout` (`201`).
 - **Verificação de Produção (`NODE_ENV=production`, porta `3098`):** `PROD_BOOT_CHECK_OK` — `GET /health` `200`, Helmet + `X-Request-Id` ativos, Swagger `/api` desabilitado (`404`), webhook Mercado Pago sem assinatura rejeitado (`401`), CORS estrito bloqueando origens não autorizadas.
 - **Imagem Docker de Produção (`Dockerfile` + `.dockerignore`):** `DOCKER_BUILD=0 DOCKER_VERIFY=0` — contexto `1.22MB` sem `.env`, execução como usuário não-root UID `1000` (`node`), `dist/main.js`, `dist/scripts/bootstrap-admin.js` e arquivos `dist/i18n/` verificados.

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mobile/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configuração do aplicativo mobile (versão mínima, forceUpdate, manutenção e capabilities) */
+        get: operations["AppController_getMobileConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register": {
         parameters: {
             query?: never;
@@ -998,7 +1015,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Configuração de anúncios para o frontend (AdSense + diretos conforme plano adFree) */
+        /** Configuração de anúncios para web (AdSense) e mobile (AdMob) + diretos conforme plano adFree */
         get: operations["AdsController_getConfig"];
         put?: never;
         post?: never;
@@ -1470,6 +1487,58 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar dispositivos mobile registrados para Push Notifications do usuário autenticado */
+        get: operations["NotificationsController_listDevices"];
+        put?: never;
+        /** Registrar ou atualizar token de dispositivo mobile (FCM, Expo Push ou APNs) */
+        post: operations["NotificationsController_registerDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices/unregister": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desativar token push do dispositivo (recomendado no logout do app) */
+        post: operations["NotificationsController_unregisterDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover dispositivo registrado por ID */
+        delete: operations["NotificationsController_removeDevice"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2230,6 +2299,13 @@ export interface components {
              */
             seed?: number;
         };
+        EntryCheckoutDto: {
+            /**
+             * @description URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS)
+             * @example jogosapp://billing
+             */
+            returnUrl?: string;
+        };
         RecordTournamentMatchResultDto: {
             /** @example 2 */
             scoreA: number;
@@ -2314,6 +2390,11 @@ export interface components {
              * @example LANCAMENTO20
              */
             couponCode?: string;
+            /**
+             * @description URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS ou URL web)
+             * @example jogosapp://billing
+             */
+            returnUrl?: string;
         };
         CancelSubscriptionDto: {
             /**
@@ -2435,6 +2516,11 @@ export interface components {
             batchId: string;
             /** @example 2 */
             quantity: number;
+            /**
+             * @description URL base de retorno opcional (deep link mobile whitelisted em MOBILE_ALLOWED_REDIRECT_URIS)
+             * @example jogosapp://billing
+             */
+            returnUrl?: string;
         };
         CheckInTicketDto: {
             /** @example TKT-A1B2C3D4E5F6 */
@@ -2459,6 +2545,34 @@ export interface components {
         UpdateCommentDto: {
             /** @example Comentário atualizado */
             content: string;
+        };
+        RegisterDeviceTokenDto: {
+            /**
+             * @description Token push do dispositivo (FCM, APNs ou Expo Push Token)
+             * @example ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+             */
+            token: string;
+            /**
+             * @example android
+             * @enum {string}
+             */
+            platform: "android" | "ios" | "web";
+            /**
+             * @description Provedor push: fcm (Firebase), expo (Expo Push) ou apns (detectado automaticamente como expo para ExponentPushToken[...], padrão fcm)
+             * @enum {string}
+             */
+            provider?: "fcm" | "expo" | "apns";
+            /** @example Pixel 9 Pro */
+            deviceName?: string;
+            /** @example 1.2.0 */
+            appVersion?: string;
+        };
+        UnregisterDeviceTokenDto: {
+            /**
+             * @description Token push do dispositivo a desativar no logout do app
+             * @example ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+             */
+            token: string;
         };
         CreateCollectionDto: {
             /** @example Co-op de Sexta */
@@ -2533,6 +2647,29 @@ export interface operations {
             };
             /** @description Banco de dados indisponível */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppController_getMobileConfig: {
+        parameters: {
+            query?: {
+                platform?: "android" | "ios";
+            };
+            header: {
+                "x-app-platform": string;
+                "x-app-version": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuração mobile retornada */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4496,7 +4633,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryCheckoutDto"];
+            };
+        };
         responses: {
             /** @description Sessão de checkout de inscrição gerada */
             201: {
@@ -4664,7 +4805,9 @@ export interface operations {
     };
     AdsController_getConfig: {
         parameters: {
-            query?: never;
+            query?: {
+                platform?: "web" | "android" | "ios";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5403,6 +5546,88 @@ export interface operations {
         responses: {
             /** @description Lista paginada de notificações */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_listDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispositivos ativos do usuário */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_registerDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDeviceTokenDto"];
+            };
+        };
+        responses: {
+            /** @description Dispositivo registrado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_unregisterDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnregisterDeviceTokenDto"];
+            };
+        };
+        responses: {
+            /** @description Status de desativação do token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationsController_removeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispositivo removido */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

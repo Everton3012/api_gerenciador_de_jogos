@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveSafeRedirectUrl } from '../../common/utils/redirect.util';
 
 export interface CreateMercadoPagoCheckoutInput {
   planId: string;
@@ -15,6 +16,7 @@ export interface CreateMercadoPagoCheckoutInput {
   currency: string;
   payerEmail: string;
   externalReference: string;
+  returnBaseUrl?: string;
 }
 
 const MERCADO_PAGO_TIMEOUT_MS = 10_000;
@@ -59,6 +61,18 @@ export class MercadoPagoProvider {
     )
       .trim()
       .replace(/\/+$/, '');
+    const defaultReturnBase = `${frontendUrl}/billing`;
+    const returnBase = resolveSafeRedirectUrl(
+      input.returnBaseUrl,
+      defaultReturnBase,
+      {
+        FRONTEND_URL: this.configService.get<string>('FRONTEND_URL'),
+        CORS_ORIGIN: this.configService.get<string>('CORS_ORIGIN'),
+        MOBILE_ALLOWED_REDIRECT_URIS: this.configService.get<string>(
+          'MOBILE_ALLOWED_REDIRECT_URIS',
+        ),
+      },
+    );
 
     if (this.isSandboxMode()) {
       const fakeId = `mp_sbx_${randomUUID().slice(0, 12)}`;
@@ -71,7 +85,7 @@ export class MercadoPagoProvider {
 
       return {
         externalSubscriptionId: fakeId,
-        checkoutUrl: `${frontendUrl}/billing/checkout?${params.toString()}`,
+        checkoutUrl: `${returnBase}/checkout?${params.toString()}`,
         isSandbox: true,
       };
     }
@@ -116,9 +130,9 @@ export class MercadoPagoProvider {
             },
             external_reference: input.externalReference,
             back_urls: {
-              success: `${frontendUrl}/billing/success?ref=${encodeURIComponent(input.externalReference)}`,
-              failure: `${frontendUrl}/billing/failure?ref=${encodeURIComponent(input.externalReference)}`,
-              pending: `${frontendUrl}/billing/pending?ref=${encodeURIComponent(input.externalReference)}`,
+              success: `${returnBase}/success?ref=${encodeURIComponent(input.externalReference)}`,
+              failure: `${returnBase}/failure?ref=${encodeURIComponent(input.externalReference)}`,
+              pending: `${returnBase}/pending?ref=${encodeURIComponent(input.externalReference)}`,
             },
             notification_url: `${apiUrl}/billing/webhooks/mercadopago`,
             auto_return: 'approved',

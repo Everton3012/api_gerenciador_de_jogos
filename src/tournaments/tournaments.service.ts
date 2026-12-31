@@ -522,6 +522,7 @@ export class TournamentsService {
     tournamentId: string,
     currentUser: User,
     lang?: string,
+    returnUrl?: string,
   ): Promise<TournamentEntryCheckoutResponse> {
     if (!this.mercadoPagoProvider) {
       throw new ServiceUnavailableException(
@@ -586,6 +587,7 @@ export class TournamentsService {
       currency: 'BRL',
       payerEmail: currentUser.email,
       externalReference: reference,
+      returnBaseUrl: returnUrl,
     });
 
     return {

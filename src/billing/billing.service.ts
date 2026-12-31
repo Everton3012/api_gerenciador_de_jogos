@@ -296,6 +296,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         currency: plan.currency,
         payerEmail: user.email,
         externalReference,
+        returnBaseUrl: dto.returnUrl,
       });
 
       const subscription = this.subscriptionsRepository.create({

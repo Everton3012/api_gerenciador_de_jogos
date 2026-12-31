@@ -24,6 +24,7 @@ import { TournamentsService } from './tournaments.service';
 import { CreateTournamentDto } from './dto/create-tournament.dto';
 import { UpdateTournamentDto } from './dto/update-tournament.dto';
 import { AddParticipantDto } from './dto/add-participant.dto';
+import { EntryCheckoutDto } from './dto/entry-checkout.dto';
 import { JoinTournamentByInviteDto } from './dto/join-tournament-by-invite.dto';
 import { RecordTournamentMatchResultDto } from './dto/record-tournament-match-result.dto';
 import { FilterTournamentsQueryDto } from './dto/filter-tournaments-query.dto';
@@ -180,10 +181,16 @@ export class TournamentsController {
   })
   createEntryCheckout(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EntryCheckoutDto,
     @CurrentUser() user: User,
     @I18nLang() lang: string,
   ) {
-    return this.tournamentsService.createEntryCheckout(id, user, lang);
+    return this.tournamentsService.createEntryCheckout(
+      id,
+      user,
+      lang,
+      dto?.returnUrl,
+    );
   }
 
   @Post(':id/participants/:participantId/confirm-payment')

@@ -278,6 +278,7 @@ export class TicketsService {
           currency: reserved.batch.currency,
           payerEmail: currentUser.email,
           externalReference: orderReference,
+          returnBaseUrl: dto.returnUrl,
         });
         checkoutUrl = session.checkoutUrl;
         isSandbox = session.isSandbox;

@@ -99,20 +99,58 @@ describe('AdsService', () => {
   it('returns showAds=true with adsenseClientId for anonymous visitors', async () => {
     const config = await service.getAdConfig(null);
     expect(config).toEqual({
+      platform: 'web',
       showAds: true,
       adFree: false,
       adsenseClientId: 'ca-pub-123456',
+      admob: null,
       provider: 'adsense_and_direct',
     });
+  });
+
+  it('returns AdMob unit IDs for android/ios free users and hides them for adFree users', async () => {
+    configService.get.mockImplementation((key: string) => {
+      const map: Record<string, string> = {
+        ADMOB_ANDROID_APP_ID: 'ca-app-pub-111~222',
+        ADMOB_ANDROID_BANNER_UNIT_ID: 'ca-app-pub-111/333',
+        ADMOB_ANDROID_INTERSTITIAL_UNIT_ID: 'ca-app-pub-111/444',
+      };
+      return map[key];
+    });
+
+    const androidFree = await service.getAdConfig(null, 'pt-br', 'android');
+    expect(androidFree).toEqual({
+      platform: 'android',
+      showAds: true,
+      adFree: false,
+      adsenseClientId: null,
+      admob: {
+        appId: 'ca-app-pub-111~222',
+        bannerUnitId: 'ca-app-pub-111/333',
+        interstitialUnitId: 'ca-app-pub-111/444',
+      },
+      provider: 'admob_and_direct',
+    });
+
+    plansService.checkFeatureAccess.mockResolvedValueOnce(true);
+    const androidPro = await service.getAdConfig(
+      makeUser(UserPlan.PRO),
+      'pt-br',
+      'android',
+    );
+    expect(androidPro.adFree).toBe(true);
+    expect(androidPro.admob).toBeNull();
   });
 
   it('hides ads completely for users on adFree plans', async () => {
     plansService.checkFeatureAccess.mockResolvedValueOnce(true);
     const config = await service.getAdConfig(makeUser(UserPlan.PRO));
     expect(config).toEqual({
+      platform: 'web',
       showAds: false,
       adFree: true,
       adsenseClientId: null,
+      admob: null,
       provider: 'adsense_and_direct',
     });
 

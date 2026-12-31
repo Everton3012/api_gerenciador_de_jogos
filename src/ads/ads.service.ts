@@ -20,11 +20,21 @@ import { UpdateAdCampaignDto } from './dto/update-ad-campaign.dto';
 import { AdCampaign } from './entities/ad-campaign.entity';
 import { AdCampaignStatus } from './enums';
 
+export type AdClientPlatform = 'web' | 'android' | 'ios';
+
+export interface AdMobConfig {
+  appId: string | null;
+  bannerUnitId: string | null;
+  interstitialUnitId: string | null;
+}
+
 export interface AdConfigResponse {
+  platform: AdClientPlatform;
   showAds: boolean;
   adFree: boolean;
   adsenseClientId: string | null;
-  provider: 'adsense_and_direct' | 'direct_only';
+  admob: AdMobConfig | null;
+  provider: 'adsense_and_direct' | 'admob_and_direct' | 'direct_only';
 }
 
 export interface ServeAdsResponse {
@@ -64,18 +74,74 @@ export class AdsService {
   async getAdConfig(
     user: User | null,
     lang?: string,
+    rawPlatform?: string,
   ): Promise<AdConfigResponse> {
+    const normalized = rawPlatform?.trim().toLowerCase();
+    const platform: AdClientPlatform =
+      normalized === 'android' || normalized === 'ios' ? normalized : 'web';
+
     const adFree = user
       ? await this.plansService.checkFeatureAccess(user.id, 'adFree', lang)
       : false;
+
     const rawAdsenseId = this.configService.get<string>('ADSENSE_CLIENT_ID');
-    const adsenseClientId = rawAdsenseId?.trim() || null;
+    const adsenseClientId =
+      platform === 'web' ? rawAdsenseId?.trim() || null : null;
+
+    let admob: AdMobConfig | null = null;
+    if (platform === 'android' || platform === 'ios') {
+      const appId =
+        this.configService
+          .get<string>(
+            platform === 'ios' ? 'ADMOB_IOS_APP_ID' : 'ADMOB_ANDROID_APP_ID',
+          )
+          ?.trim() || null;
+      const bannerUnitId =
+        this.configService
+          .get<string>(
+            platform === 'ios'
+              ? 'ADMOB_IOS_BANNER_UNIT_ID'
+              : 'ADMOB_ANDROID_BANNER_UNIT_ID',
+          )
+          ?.trim() || null;
+      const interstitialUnitId =
+        this.configService
+          .get<string>(
+            platform === 'ios'
+              ? 'ADMOB_IOS_INTERSTITIAL_UNIT_ID'
+              : 'ADMOB_ANDROID_INTERSTITIAL_UNIT_ID',
+          )
+          ?.trim() || null;
+
+      admob = adFree
+        ? null
+        : {
+            appId,
+            bannerUnitId,
+            interstitialUnitId,
+          };
+    }
+
+    const hasAdMobConfig = Boolean(
+      admob?.appId || admob?.bannerUnitId || admob?.interstitialUnitId,
+    );
+
+    const provider: AdConfigResponse['provider'] =
+      platform === 'web'
+        ? adsenseClientId
+          ? 'adsense_and_direct'
+          : 'direct_only'
+        : hasAdMobConfig
+          ? 'admob_and_direct'
+          : 'direct_only';
 
     return {
+      platform,
       showAds: !adFree,
       adFree,
       adsenseClientId: adFree ? null : adsenseClientId,
-      provider: adsenseClientId ? 'adsense_and_direct' : 'direct_only',
+      admob,
+      provider,
     };
   }
 

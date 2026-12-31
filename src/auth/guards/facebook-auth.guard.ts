@@ -5,7 +5,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthGuard } from '@nestjs/passport';
+import type { Request } from 'express';
 import { isOAuthProviderConfigured } from '../helpers/oauth-config.helper';
+import { buildOAuthStateOption } from '../helpers/oauth-state.helper';
 
 @Injectable()
 export class FacebookAuthGuard extends AuthGuard('facebook') {
@@ -20,5 +22,10 @@ export class FacebookAuthGuard extends AuthGuard('facebook') {
       );
     }
     return super.canActivate(context);
+  }
+
+  getAuthenticateOptions(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest<Request>();
+    return buildOAuthStateOption(req);
   }
 }

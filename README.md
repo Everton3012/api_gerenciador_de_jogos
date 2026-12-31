@@ -12,11 +12,11 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 
 ---
 
-## 📋 Módulos Implementados (17 domínios, 94 rotas OpenAPI)
+## 📋 Módulos Implementados (17 domínios, 98 rotas OpenAPI)
 
 ### Core & Autenticação
-- **`health`**: metadata da API (`GET /`) e verificação real do PostgreSQL (`GET /health`, `@SkipThrottle()`).
-- **`auth`**: cadastro, login local, JWT `access_token` (`15m`) + `refresh_token` (`30d`, rotação e revogação), recuperação de senha one-time (`/auth/forgot-password`, `/auth/reset-password` com token SHA-256 + envio plugável via Resend), **OAuth2 opcional** (Google, Facebook e Discord via código one-time `/auth/oauth/exchange`) e RBAC (`RolesGuard` + `@Roles()`).
+- **`health` & `mobile`**: metadata da API (`GET /`), verificação real do PostgreSQL (`GET /health`, `@SkipThrottle()`) e configuração de app mobile (`GET /mobile/config` com semver `forceUpdate`, `updateAvailable`, manutenção e capabilities).
+- **`auth`**: cadastro, login local, JWT `access_token` (`15m`) + `refresh_token` (`30d`, rotação e revogação), recuperação de senha one-time (`/auth/forgot-password`, `/auth/reset-password` com token SHA-256 + envio plugável via Resend), **OAuth2 opcional** (Google, Facebook e Discord via código one-time `/auth/oauth/exchange` com **suporte a deep links mobile** validados por whitelist) e RBAC (`RolesGuard` + `@Roles()`).
 - **`users`**: perfil autenticado (`/users/me` com `UpdateProfileDto` bloqueando mass assignment e URLs `javascript:` em `avatarUrl`), perfil gamer público (`/users/public/:username` sem dados privados), linha do tempo unificada (`/users/me/activity`), troca de senha, administração de usuários/planos (Admin) e soft delete.
 - **`plans`**: catálogo SaaS ordenado comercialmente (`free`, `basic` R$ 24,90, `pro` R$ 59,90, `enterprise` sob consulta), taxas escalonadas (`10%`/`8%`/`5%`/`0%`), fluxo de contato/negociação Enterprise sob demanda (`POST /plans/enterprise-inquiry` + gestão Admin de leads), comparação, limites mensais reais e feature flags (`adFree`, `customSponsors`, `knockoutMode`, `advancedStats`, `teamManagement`, `prioritySupport`).
 
@@ -29,10 +29,10 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 - **`rankings`**: leaderboard público (`/rankings`) cacheado por jogo e categoria.
 - **`statistics`**: estatísticas pessoais (`/statistics/me`) e avançadas (`/statistics/me/advanced` exigindo `advancedStats`).
 - **`comments`**: comentários e respostas em 1 nível em `tournament`, `game` e `match` com moderação e soft delete.
-- **`notifications`**: notificações in-app paginadas com `unreadCount`.
+- **`notifications`**: notificações in-app paginadas com `unreadCount`, registro de dispositivos mobile (`device_tokens` em `/notifications/devices`) e disparo plugável de **Push Notifications** (Expo Push / webhook FCM) com desativação automática de tokens inválidos.
 
 ### Monetização, Auditoria & E-mail
-- **`ads`**: configuração Google AdSense (`GET /ads/config` respeitando `adFree`), entrega de banners diretos por slot/categoria (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + CTR (Admin).
+- **`ads`**: configuração Google AdSense (Web) e **Google AdMob (`android`/`ios`)** em `GET /ads/config` respeitando `adFree`, entrega de banners diretos por slot/categoria (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + CTR (Admin).
 - **`billing`**: assinaturas Mercado Pago (sandbox e produção REST com timeout `10s`), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`, rollback atômico em falha), **cancelamento com modos `end_of_period`/`immediate`, motivos, janela de reembolso 7 dias (CDC) e reativação (`POST /billing/subscription/reactivate`)**, **webhook unificado e idempotente** com HMAC-SHA256 (`sub_*`, `tkt_*` com liberação de estoque e proteção de `checked_in`, `entry_*`), reconciliação periódica + endpoint Admin `POST /billing/admin/reconcile`.
 - **`tickets`**: lotes e venda de ingressos para campeonatos com reserva atômica de estoque, checkout fora de lock de banco com compensação automática em erro, código único para QR Code (`TKT-*`), check-in atômico (`409` em duplicidade) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`).
 - **`audit`**: trilha de auditoria financeira e administrativa (`audit_logs`, `GET /audit-logs` Admin).
@@ -47,7 +47,7 @@ API REST SaaS modular pronta para produção para gerenciamento de **jogos, bibl
 - Validação rigorosa de variáveis de ambiente no boot (`src/config/env.validation.ts`): bloqueia placeholders `change-me`, exige segredos JWT distintos >= 32 chars, proíbe `BILLING_SANDBOX_MODE=true` em produção e exige `MERCADO_PAGO_WEBHOOK_SECRET` quando o token live está configurado.
 - `ValidationPipe` estrito (`whitelist`, `forbidNonWhitelisted`, `transform`), `ParseUUIDPipe`, `@IsUrl({ protocols: ['http', 'https'] })` contra XSS em URLs de avatar/banners/patrocinadores.
 - Mascaramento automático de query params sensíveis (`token`, `code`, `password`, `secret`) em logs HTTP e respostas de erro, `X-Request-Id` em toda requisição e `AllExceptionsFilter` mapeando códigos PostgreSQL (`23505`, `22P02`, `23503`, `22001`, `23514`).
-- `synchronize: false` em todos os ambientes, 17 migrações versionadas, pool PostgreSQL configurável (`DATABASE_POOL_MAX`, TLS opcional `DATABASE_SSL_REJECT_UNAUTHORIZED`) e `Dockerfile` multi-stage não-root com `.dockerignore` e `HEALTHCHECK`.
+- `synchronize: false` em todos os ambientes, 18 migrações versionadas, pool PostgreSQL configurável (`DATABASE_POOL_MAX`, TLS opcional `DATABASE_SSL_REJECT_UNAUTHORIZED`) e `Dockerfile` multi-stage não-root com `.dockerignore` e `HEALTHCHECK`.
 
 ---
 
@@ -121,6 +121,7 @@ $env:NODE_ENV='test'; npm run test:e2e
 ## 📚 Documentação Essencial
 
 - **Guia completo para o Frontend Nuxt:** [docs/FRONTEND_LAUNCH_GUIDE.md](./docs/FRONTEND_LAUNCH_GUIDE.md)
+- **Guia de Integração App Mobile (Android/iOS):** [docs/MOBILE_APP_GUIDE.md](./docs/MOBILE_APP_GUIDE.md)
 - **Contratos OpenAPI & Tipos TypeScript:** [docs/openapi.json](./docs/openapi.json) e [docs/contracts/api.types.d.ts](./docs/contracts/api.types.d.ts)
 - **Checklist de Lançamento em Produção (Go-Live):** [docs/backend/LAUNCH_CHECKLIST.md](./docs/backend/LAUNCH_CHECKLIST.md)
 - **Arquitetura, Segurança, Banco e Contratos:** [docs/backend/HANDOFF.md](./docs/backend/HANDOFF.md), [docs/backend/API_CONTRACTS.md](./docs/backend/API_CONTRACTS.md), [docs/backend/SECURITY.md](./docs/backend/SECURITY.md) e [docs/backend/TEST_REPORT.md](./docs/backend/TEST_REPORT.md)

@@ -2,7 +2,7 @@
 
 Documentação completa e pronta para uso no repositório **`front_gerenciador_de_games` (Nuxt 4)** cobrindo autenticação, planos/feature gating, torneios com patrocinadores, anúncios (`adFree` + Google AdSense + banners diretos), faturamento Mercado Pago (sandbox e produção), biblioteca pessoal, partidas, jogos e estatísticas.
 
-> **Baseado nos contratos reais da API:** `docs/openapi.json` (**94 paths**, **123 operações**, **48 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`.
+> **Baseado nos contratos reais da API:** `docs/openapi.json` (**98 paths**, **128 operações**, **51 schemas**, **17 tags**) e `docs/contracts/api.types.d.ts`. Para integração de apps móveis (Android/iOS), consulte também `docs/MOBILE_APP_GUIDE.md`.
 
 ---
 
@@ -1496,7 +1496,7 @@ Para painéis de backoffice (`user.role === 'admin'`):
 
 ## 8. Checklist de Integração & Teste no Nuxt
 
-1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **17 migrações** aplicadas (`npm run migration:run`).
+1. **Subir / reiniciar o backend** na porta `3000` (`npm run start:dev`) — o Postgres (`5432`) já está com as **18 migrações** aplicadas (`npm run migration:run`).
 2. **Copiar tipos:** `docs/contracts/api.types.d.ts` → `app/types/api.types.d.ts`.
 3. **Auth:** testar cadastro em `http://localhost:3001/register` e login em `/login` (sem erro de CORS; `user.createdAt`/`updatedAt` presentes).
 4. **Torneios:** criar torneio, inscrever 2+ participantes, iniciar (`POST /start`), registrar placar (`POST /matches/:matchId/result` retorna `Tournament` completo) e conferir `/standings`.
@@ -1506,7 +1506,7 @@ Para painéis de backoffice (`user.role === 'admin'`):
 8. **Rotas de retorno Mercado Pago (Produção):** criar páginas `/billing/success`, `/billing/failure` e `/billing/pending`.
 9. **Esqueci a senha:** `/forgot-password` e `/reset-password` já podem chamar `POST /auth/forgot-password` e `POST /auth/reset-password` (em dev, a resposta traz `sandboxResetToken`).
 10. **LGPD (Produção):** exibir banner de consentimento de cookies antes de ativar scripts do Google AdSense.
-11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **94 paths / 123 operações / 48 schemas / 17 tags** atuais.
+11. **Contratos atualizados:** confirmar que `app/types/api.types.d.ts` contém os **98 paths / 128 operações / 51 schemas / 17 tags** atuais.
 12. **Convites & Inscrição paga:** compartilhar `/tournaments/join/:inviteCode` (e `/matches/join/:inviteCode`), validar entrada com `paymentStatus: 'pending_payment'`, gerar checkout via `POST /tournaments/:id/participants/entry-checkout` e confirmar via webhook `entry_*` ou botão do organizador (`confirm-payment`).
 13. **Ingressos QR & Check-in:** criar lote → comprar em `/tickets/checkout` → confirmar sandbox → abrir `/tickets/me` exibindo QR Code (`ticket.code`) → validar check-in (`200`), testar reuso (`409`) e conferir `/tournaments/:id/tickets/summary`.
 14. **Comentários & Notificações:** publicar comentário raiz + resposta em 1 nível (`parentId`), testar moderação pelo organizador e validar badge `unreadCount` + `actionUrl` no sino do header.

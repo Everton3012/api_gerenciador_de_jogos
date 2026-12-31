@@ -715,4 +715,22 @@ describe('BillingService & MercadoPagoProvider', () => {
       { plan: UserPlan.FREE },
     );
   });
+
+  it('uses whitelisted mobile deep link returnUrl in checkout and rejects unwhitelisted ones', async () => {
+    envMap.MOBILE_ALLOWED_REDIRECT_URIS = 'jogosapp://billing';
+
+    const ok = await service.createCheckout(makeUser(), {
+      planId: 'pro',
+      returnUrl: 'jogosapp://billing',
+    });
+    expect(ok.checkoutUrl).toMatch(/^jogosapp:\/\/billing\/checkout\?/);
+
+    const blocked = await service.createCheckout(makeUser(), {
+      planId: 'pro',
+      returnUrl: 'https://evil.com/billing',
+    });
+    expect(blocked.checkoutUrl).toMatch(
+      /^http:\/\/localhost:3001\/billing\/checkout\?/,
+    );
+  });
 });

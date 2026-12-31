@@ -32,6 +32,8 @@ import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { FacebookAuthGuard } from './guards/facebook-auth.guard';
 import { DiscordAuthGuard } from './guards/discord-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { appendQueryParams } from '../common/utils/redirect.util';
+import { resolveOAuthCallbackRedirect } from './helpers/oauth-state.helper';
 import { User } from '../users/entities/user.entity';
 
 @ApiTags('auth')
@@ -90,7 +92,7 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.handleOAuthCallback(req.user as User, res);
+    await this.handleOAuthCallback(req.user as User, req, res);
   }
 
   @Get('facebook')
@@ -113,7 +115,7 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.handleOAuthCallback(req.user as User, res);
+    await this.handleOAuthCallback(req.user as User, req, res);
   }
 
   @Get('discord')
@@ -136,7 +138,7 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.handleOAuthCallback(req.user as User, res);
+    await this.handleOAuthCallback(req.user as User, req, res);
   }
 
   @Post('oauth/exchange')
@@ -218,24 +220,29 @@ export class AuthController {
     return this.authService.resetPassword(dto.token, dto.newPassword, lang);
   }
 
-  private async handleOAuthCallback(user: User, res: Response): Promise<void> {
+  private async handleOAuthCallback(
+    user: User,
+    req: Request,
+    res: Response,
+  ): Promise<void> {
     const frontendUrl = (
       this.configService.get<string>('FRONTEND_URL') || 'http://localhost:3001'
     )
       .trim()
       .replace(/\/+$/, '');
+    const defaultCallbackUrl = `${frontendUrl}/auth/callback`;
+    const targetUrl = resolveOAuthCallbackRedirect(
+      req.query?.state,
+      defaultCallbackUrl,
+    );
 
     try {
       const code = await this.authService.createOAuthExchangeCode(user);
-      res.redirect(
-        `${frontendUrl}/auth/callback?code=${encodeURIComponent(code)}`,
-      );
+      res.redirect(appendQueryParams(targetUrl, { code }));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'OAuth authentication failed';
-      res.redirect(
-        `${frontendUrl}/auth/error?message=${encodeURIComponent(message)}`,
-      );
+      res.redirect(appendQueryParams(`${frontendUrl}/auth/error`, { message }));
     }
   }
 }

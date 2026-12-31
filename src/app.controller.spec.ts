@@ -46,4 +46,43 @@ describe('AppController', () => {
       ServiceUnavailableException,
     );
   });
+
+  it('should compute forceUpdate and updateAvailable on GET /mobile/config', () => {
+    const prevMin = process.env.MOBILE_MIN_ANDROID_VERSION;
+    const prevLatest = process.env.MOBILE_LATEST_ANDROID_VERSION;
+    process.env.MOBILE_MIN_ANDROID_VERSION = '1.2.0';
+    process.env.MOBILE_LATEST_ANDROID_VERSION = '1.5.0';
+
+    try {
+      const outdated = appController.getMobileConfig(
+        'android',
+        undefined,
+        '1.1.9',
+      );
+      expect(outdated.forceUpdate).toBe(true);
+      expect(outdated.updateAvailable).toBe(true);
+
+      const softUpdate = appController.getMobileConfig(
+        'android',
+        undefined,
+        '1.3.0',
+      );
+      expect(softUpdate.forceUpdate).toBe(false);
+      expect(softUpdate.updateAvailable).toBe(true);
+
+      const current = appController.getMobileConfig(
+        'android',
+        undefined,
+        '1.5.0',
+      );
+      expect(current.forceUpdate).toBe(false);
+      expect(current.updateAvailable).toBe(false);
+    } finally {
+      if (prevMin === undefined) delete process.env.MOBILE_MIN_ANDROID_VERSION;
+      else process.env.MOBILE_MIN_ANDROID_VERSION = prevMin;
+      if (prevLatest === undefined)
+        delete process.env.MOBILE_LATEST_ANDROID_VERSION;
+      else process.env.MOBILE_LATEST_ANDROID_VERSION = prevLatest;
+    }
+  });
 });

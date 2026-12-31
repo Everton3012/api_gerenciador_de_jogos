@@ -70,7 +70,7 @@ SALES_WHATSAPP_URL=https://wa.me/5511999999999
    npm run migration:run
    npm run migration:show
    ```
-3. Confirme que as **17 migrações** estão aplicadas (incluindo preços comerciais dos planos, regras estruturadas nos 5 jogos seedados, `enterprise_inquiries` e campos de cancelamento).
+3. Confirme que as **18 migrações** estão aplicadas (incluindo preços comerciais dos planos, regras estruturadas nos 5 jogos seedados, `enterprise_inquiries`, campos de cancelamento, `device_tokens` para push mobile e providers `apple_iap`/`google_play`/`revenuecat`).
 4. Ative **backups diários automáticos** (PITR / snapshots) no provedor PostgreSQL (Supabase, Neon, RDS ou Render).
 
 ---

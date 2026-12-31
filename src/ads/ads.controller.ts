@@ -15,6 +15,7 @@ import {
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -42,11 +43,21 @@ export class AdsController {
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({
     summary:
-      'Configuração de anúncios para o frontend (AdSense + diretos conforme plano adFree)',
+      'Configuração de anúncios para web (AdSense) e mobile (AdMob) + diretos conforme plano adFree',
+  })
+  @ApiQuery({
+    name: 'platform',
+    required: false,
+    enum: ['web', 'android', 'ios'],
+    example: 'web',
   })
   @ApiResponse({ status: 200, description: 'Configuração de exibição' })
-  getConfig(@CurrentUser() user: User | null, @I18nLang() lang: string) {
-    return this.adsService.getAdConfig(user ?? null, lang);
+  getConfig(
+    @CurrentUser() user: User | null,
+    @I18nLang() lang: string,
+    @Query('platform') platform?: string,
+  ) {
+    return this.adsService.getAdConfig(user ?? null, lang, platform);
   }
 
   @Get('serve')

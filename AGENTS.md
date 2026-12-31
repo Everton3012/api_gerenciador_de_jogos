@@ -17,19 +17,19 @@ API REST SaaS modular para gerenciamento de jogos, biblioteca pessoal, partidas,
 - `src/matches/` — Criação de partidas com FK real para `games`, validação pelas regras do jogo e limite de plano, filtros (`gameId`, `status`, `mine`) e ordenação, máquina de estados, ownership (`createdById` ou `admin`), formação de equipes manual/aleatória (transacional em lote, determinística com `seed`) e registro de placar/resultado (`POST /matches/:id/result`).
 - `src/tournaments/` — Campeonatos (`league` round-robin e `knockout` com bye e avanço automático), patrocinadores (`sponsors` para `pro`/`enterprise`), validação de `maxTournamentsPerMonth`/`knockoutMode`/`customSponsors` e `endDate > startDate`, inscrições (gratuitas e pagas via `POST /tournaments/:id/participants/entry-checkout`), check-in pré-torneio, filtros/busca/ordenação, registro e correção de placar (retornando o `Tournament` completo) e classificação em tempo real (`/standings`).
 - `src/statistics/` — Estatísticas pessoais (`/statistics/me`) e avançadas por jogo/categoria (`/statistics/me/advanced` exigindo feature `advancedStats`).
-- `src/ads/` — Configuração AdSense (`GET /ads/config` respeitando `adFree`), entrega de campanhas diretas (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + métricas CTR (Admin).
+- `src/ads/` — Configuração AdSense (Web) e AdMob (Android/iOS) em `GET /ads/config` respeitando `adFree`, entrega de campanhas diretas (`GET /ads/serve`), tracking atômico de impressão/clique e CRUD + métricas CTR (Admin).
 - `src/billing/` — Assinaturas SaaS com Mercado Pago (modo sandbox e produção REST com timeout), cupons promocionais (`/billing/coupons/validate`, CRUD Admin `/billing/admin/coupons`, rollback atômico em erro), `POST /billing/checkout`, `GET /billing/subscription` (com `cancellationOptions` e janela CDC 7 dias), `POST /billing/subscription/cancel` (`end_of_period`/`immediate`, motivo, feedback, reembolso), `POST /billing/subscription/reactivate`, confirmação sandbox (bloqueada em produção), **webhook unificado e idempotente** com validação HMAC-SHA256 (`sub_*`, ingressos `tkt_*` com liberação de estoque e inscrições `entry_*`), reconciliação periódica + `POST /billing/admin/reconcile` (Admin) e listagem Admin.
 - `src/tickets/` — Lotes e venda de ingressos para campeonatos com reserva atômica de estoque, código único para QR Code, checkout Mercado Pago (sandbox/produção), check-in atômico (`POST /tickets/check-in`) e resumo financeiro (`/tournaments/:tournamentId/tickets/summary`).
 - `src/comments/` — Comentários e respostas em 1 nível em `tournament`, `game` e `match` com moderação (autor, dono do recurso ou Admin) e soft delete.
-- `src/notifications/` — Notificações in-app paginadas com `unreadCount`, disparadas em ingressos confirmados, inscrições pagas, início de torneio e comentários/respostas.
+- `src/notifications/` — Notificações in-app paginadas com `unreadCount`, registro de dispositivos mobile (`device_tokens` em `/notifications/devices`) e Push Notifications plugável (Expo Push / webhook FCM), disparadas em ingressos confirmados, inscrições pagas, início de torneio e comentários/respostas.
 - `src/audit/` — Audit log financeiro e administrativo (`audit_logs`, `GET /audit-logs` Admin).
 - `src/i18n/` — Traduções em `pt-br`, `en` e `es` (`nestjs-i18n`).
-- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 17 migrações versionadas (`synchronize: false`).
+- `src/database/` e `src/migrations/` — Conexão PostgreSQL e 18 migrações versionadas (`synchronize: false`).
 - `src/config/` — Validação de env no boot (`env.validation.ts`), `cors.config.ts`, `swagger.config.ts` e `typeorm.config.ts`.
 - `src/common/` — Constantes de cache, paginação/ordenação, utilitários DRY (`ownership.util.ts`, `string.util.ts`, `transform.util.ts`), `MailModule`/`MailService` (Resend API + sandbox), `RequestIdMiddleware` (`X-Request-Id`) e `AllExceptionsFilter`.
 - `src/openapi/` — Exportador offline da especificação OpenAPI (`docs/openapi.json` → `docs/contracts/api.types.d.ts` via `openapi-typescript`).
 - `src/scripts/bootstrap-admin.ts` — Script CLI seguro (`npm run admin:bootstrap`) para criar ou promover o primeiro administrador em produção via `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
-- `src/app.controller.ts` — Metadata da API (`GET /`) e healthcheck (`GET /health`, `@SkipThrottle()`).
+- `src/app.controller.ts` — Metadata da API (`GET /`), healthcheck (`GET /health`, `@SkipThrottle()`) e configuração mobile (`GET /mobile/config`, `@SkipThrottle()`).
 
 ### Roadmap (ainda não implementado)
 - Upload de mídia (avatares, banners, criativos) via Cloudflare R2 / S3 (hoje aceita URLs externas).
