@@ -2,41 +2,35 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import * as path from 'node:path';
+import { resolveDatabaseConnectionConfig } from './database-ssl.util';
 
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
-        const databaseUrl = configService.get<string>('DATABASE_URL') ?? '';
-        const explicitSsl = configService.get<string>('DATABASE_SSL');
-        const useSsl =
-          explicitSsl === 'true' ||
-          (explicitSsl !== 'false' &&
-            databaseUrl.toLowerCase().includes('sslmode=require'));
-        const rejectUnauthorized =
-          configService.get<string>('DATABASE_SSL_REJECT_UNAUTHORIZED') ===
-          'true';
+        const resolved = resolveDatabaseConnectionConfig({
+          DATABASE_URL: configService.get<string>('DATABASE_URL'),
+          DATABASE_SSL: configService.get<string>('DATABASE_SSL'),
+          DATABASE_SSL_REJECT_UNAUTHORIZED: configService.get<string>(
+            'DATABASE_SSL_REJECT_UNAUTHORIZED',
+          ),
+          DATABASE_POOL_MAX: configService.get<string>('DATABASE_POOL_MAX'),
+          VERCEL: process.env.VERCEL,
+        });
         const migrationsRun =
           configService.get<string>('DATABASE_MIGRATIONS_RUN') === 'true';
-        const defaultPoolMax = process.env.VERCEL ? '3' : '10';
-        const poolMax = Number(
-          configService.get<string>('DATABASE_POOL_MAX') ?? defaultPoolMax,
-        );
 
         return {
           type: 'postgres',
-          url: databaseUrl,
+          url: resolved.url,
           autoLoadEntities: true,
           synchronize: false,
           migrations: [path.join(__dirname, '..', 'migrations', '*.js')],
           migrationsRun,
-          ssl: useSsl ? { rejectUnauthorized } : false,
+          ssl: resolved.ssl,
           extra: {
-            max:
-              Number.isInteger(poolMax) && poolMax > 0
-                ? poolMax
-                : Number(defaultPoolMax),
+            max: resolved.poolMax,
             idleTimeoutMillis: 30_000,
             connectionTimeoutMillis: 10_000,
           },

@@ -1,18 +1,18 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { config } from 'dotenv';
+import * as path from 'node:path';
+import { resolveDatabaseConnectionConfig } from '../database/database-ssl.util';
 
 config();
 
-const useSsl = process.env.DATABASE_SSL === 'true';
-const rejectUnauthorized =
-  process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true';
+const resolved = resolveDatabaseConnectionConfig(process.env);
 
 export const dataSourceOptions: DataSourceOptions = {
   type: 'postgres',
-  url: process.env.DATABASE_URL,
-  entities: ['dist/**/*.entity.js'],
-  migrations: ['dist/migrations/*.js'],
-  ssl: useSsl ? { rejectUnauthorized } : false,
+  url: resolved.url,
+  entities: [path.join(__dirname, '..', '**', '*.entity.js')],
+  migrations: [path.join(__dirname, '..', 'migrations', '*.js')],
+  ssl: resolved.ssl,
   synchronize: false,
 };
 
