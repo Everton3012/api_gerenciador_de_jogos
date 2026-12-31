@@ -12,7 +12,7 @@ const SENSITIVE_QUERY_KEYS = new Set([
 ]);
 
 export function normalizeSlug(value: string, maxLength = 120): string {
-  return value
+  const slug = value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -20,6 +20,12 @@ export function normalizeSlug(value: string, maxLength = 120): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, maxLength);
+
+  if (slug.length > 0) {
+    return slug;
+  }
+
+  return `item-${randomBytes(4).toString('hex')}`.slice(0, maxLength);
 }
 
 export function generateCode(prefix: string, bytes = 3): string {

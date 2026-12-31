@@ -20,5 +20,6 @@
   "DRAW_NOT_ALLOWED": "No se permiten empates para este juego",
   "INVALID_STATUS_TRANSITION": "Transición de estado inválida de \"{from}\" a \"{to}\"",
   "INVALID_DATE_RANGE": "La fecha de finalización debe ser posterior a la fecha de inicio",
-  "ENTRY_CHECKOUT_UNAVAILABLE": "Servicio de pago de inscripción no disponible en este momento"
+  "ENTRY_CHECKOUT_UNAVAILABLE": "Servicio de pago de inscripción no disponible en este momento",
+  "CANNOT_MODIFY_BYE_MATCH": "No se puede registrar o corregir el marcador de un partido BYE automático"
 }

@@ -20,5 +20,6 @@
   "DRAW_NOT_ALLOWED": "Empates não são permitidos para este jogo",
   "INVALID_STATUS_TRANSITION": "Transição de status inválida de \"{from}\" para \"{to}\"",
   "INVALID_DATE_RANGE": "A data de término deve ser posterior à data de início",
-  "ENTRY_CHECKOUT_UNAVAILABLE": "Serviço de checkout de inscrição indisponível no momento"
+  "ENTRY_CHECKOUT_UNAVAILABLE": "Serviço de checkout de inscrição indisponível no momento",
+  "CANNOT_MODIFY_BYE_MATCH": "Não é possível registrar ou corrigir placar de confronto BYE automático"
 }

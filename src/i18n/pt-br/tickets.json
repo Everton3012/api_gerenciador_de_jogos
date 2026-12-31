@@ -9,5 +9,6 @@
   "ALREADY_CHECKED_IN": "Este ingresso já foi utilizado (check-in realizado)",
   "TICKET_NOT_VALID": "Este ingresso não está válido para check-in",
   "SANDBOX_DISABLED_IN_PRODUCTION": "A confirmação sandbox está desabilitada em produção",
-  "NOT_A_SANDBOX_ORDER": "Este pedido não é do tipo sandbox"
+  "NOT_A_SANDBOX_ORDER": "Este pedido não é do tipo sandbox",
+  "ORDER_NOT_PENDING": "Este pedido não está mais pendente e não pode ser confirmado"
 }

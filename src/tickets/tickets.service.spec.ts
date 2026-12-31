@@ -294,4 +294,20 @@ describe('TicketsService', () => {
       { status: TicketStatus.CANCELLED },
     );
   });
+
+  it('rejects confirmSandboxOrder when tickets are already cancelled/expired', async () => {
+    ticketsRepo.find.mockResolvedValueOnce([
+      {
+        id: 'tkt-old',
+        orderReference: 'tkt_expired_1',
+        buyerId: 'buyer-1',
+        isSandbox: true,
+        status: TicketStatus.CANCELLED,
+      },
+    ]);
+
+    await expect(
+      service.confirmSandboxOrder('tkt_expired_1', makeUser('buyer-1')),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

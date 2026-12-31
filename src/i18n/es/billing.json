@@ -12,5 +12,7 @@
   "INVALID_COUPON_DISCOUNT": "Indica descuento porcentual o en centavos para el cupón",
   "ENTERPRISE_REQUIRES_CONTACT": "El plan Enterprise se contrata bajo demanda mediante negociación comercial. Envía tu solicitud en /plans/enterprise-inquiry.",
   "REFUND_WINDOW_EXPIRED": "El reembolso íntegro solo está disponible en la cancelación inmediata dentro de los 7 días corridos desde la contratación",
-  "CANNOT_REACTIVATE_SUBSCRIPTION": "No hay ninguna cancelación programada elegible para reactivación en el período actual"
+  "CANNOT_REACTIVATE_SUBSCRIPTION": "No hay ninguna cancelación programada elegible para reactivación en el período actual",
+  "ALREADY_SUBSCRIBED_TO_PLAN": "Ya tienes una suscripción activa para este plan",
+  "CANCELLATION_ALREADY_SCHEDULED": "La cancelación al final del período ya está programada para esta suscripción"
 }

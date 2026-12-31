@@ -548,4 +548,34 @@ describe('TournamentsService', () => {
     );
     expect(created.platformFeePercent).toBe(8);
   });
+
+  it('rejects correcting score of an automatic knockout BYE match', async () => {
+    manager.findOne.mockResolvedValueOnce({
+      id: 't-bye',
+      format: TournamentFormat.KNOCKOUT,
+      status: TournamentStatus.IN_PROGRESS,
+      createdById: owner.id,
+      game,
+      matches: [
+        {
+          id: 'm-bye',
+          round: 1,
+          matchOrder: 1,
+          participantAId: 'p1',
+          participantBId: null,
+          winnerId: 'p1',
+          status: TournamentMatchStatus.FINISHED,
+        },
+      ],
+    });
+
+    await expect(
+      service.correctMatchResult(
+        't-bye',
+        'm-bye',
+        { scoreA: 0, scoreB: 1 },
+        owner,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

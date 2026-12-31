@@ -377,6 +377,16 @@ export class TicketsService {
       );
     }
 
+    const hasPendingOrValid = tickets.some(
+      (t) =>
+        t.status === TicketStatus.PENDING || t.status === TicketStatus.VALID,
+    );
+    if (!hasPendingOrValid) {
+      throw new BadRequestException(
+        this.i18n.translate('tickets.ORDER_NOT_PENDING', { lang }),
+      );
+    }
+
     const updateResult = await this.ticketsRepository.update(
       { orderReference, status: TicketStatus.PENDING },
       { status: TicketStatus.VALID },

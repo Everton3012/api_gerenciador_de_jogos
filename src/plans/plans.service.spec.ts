@@ -147,6 +147,11 @@ describe('PlansService', () => {
     tournamentsRepo.count.mockResolvedValue(2);
 
     const limits = await service.getPlanLimits('u1');
+    expect(limits.planId).toBe(UserPlan.FREE);
+    expect(limits.pricingModel).toBe('free');
+    expect(limits.priceDisplay).toBe('Grátis');
+    expect(limits.platformFeePercent).toBe(10);
+    expect(limits.isEnterprise).toBe(false);
     expect(limits.usage.matchesThisMonth).toBe(7);
     expect(limits.usage.tournamentsThisMonth).toBe(2);
     expect(matchesRepo.count).toHaveBeenCalledTimes(1);

@@ -12,5 +12,7 @@
   "INVALID_COUPON_DISCOUNT": "Informe desconto percentual ou em centavos para o cupom",
   "ENTERPRISE_REQUIRES_CONTACT": "O plano Enterprise é contratado sob demanda via negociação comercial. Envie sua solicitação em /plans/enterprise-inquiry.",
   "REFUND_WINDOW_EXPIRED": "O reembolso integral só está disponível no cancelamento imediato dentro de 7 dias corridos da contratação (CDC Art. 49)",
-  "CANNOT_REACTIVATE_SUBSCRIPTION": "Não há cancelamento agendado elegível para reativação neste período"
+  "CANNOT_REACTIVATE_SUBSCRIPTION": "Não há cancelamento agendado elegível para reativação neste período",
+  "ALREADY_SUBSCRIBED_TO_PLAN": "Você já possui uma assinatura ativa para este plano",
+  "CANCELLATION_ALREADY_SCHEDULED": "O cancelamento ao fim do período já está agendado para esta assinatura"
 }

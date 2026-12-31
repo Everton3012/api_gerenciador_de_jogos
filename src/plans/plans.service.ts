@@ -312,8 +312,13 @@ export class PlansService {
     userId: string,
     lang?: string,
   ): Promise<{
+    planId: string;
     plan: string;
     price: number;
+    pricingModel: PlanPricingModel;
+    priceDisplay: string;
+    platformFeePercent: number;
+    isEnterprise: boolean;
     showAds: boolean;
     features: Plan['features'];
     usage: {
@@ -328,9 +333,19 @@ export class PlansService {
         this.countTournamentsThisMonth(userId),
       ]);
 
+    const pricingModel: PlanPricingModel = userPlan.isEnterprise
+      ? 'custom'
+      : (userPlan.pricingModel ?? (userPlan.price === 0 ? 'free' : 'fixed'));
+
     return {
+      planId: userPlan.id,
       plan: userPlan.name,
       price: userPlan.price,
+      pricingModel,
+      priceDisplay: this.formatPriceDisplay(userPlan, pricingModel),
+      platformFeePercent:
+        userPlan.platformFeePercent ?? this.defaultFeePercent(userPlan.id),
+      isEnterprise: userPlan.isEnterprise,
       showAds: !userPlan.features.adFree,
       features: userPlan.features,
       usage: {

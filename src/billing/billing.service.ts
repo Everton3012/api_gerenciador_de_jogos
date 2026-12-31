@@ -21,6 +21,7 @@ import {
   type EntityManager,
   In,
   LessThanOrEqual,
+  Not,
   Repository,
 } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
@@ -226,6 +227,24 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const existingSamePlan = await this.subscriptionsRepository.findOne({
+      where: {
+        userId: user.id,
+        planId: plan.id,
+        status: SubscriptionStatus.ACTIVE,
+        cancelAtPeriodEnd: false,
+      },
+    });
+    if (
+      existingSamePlan &&
+      (!existingSamePlan.currentPeriodEnd ||
+        existingSamePlan.currentPeriodEnd > new Date())
+    ) {
+      throw new ConflictException(
+        this.i18n.translate('billing.ALREADY_SUBSCRIBED_TO_PLAN', { lang }),
+      );
+    }
+
     let finalAmountCents = plan.price;
     let discountCents = 0;
     let appliedCouponCode: string | null = null;
@@ -402,6 +421,13 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const mode = immediate
       ? CancellationMode.IMMEDIATE
       : CancellationMode.END_OF_PERIOD;
+
+    if (!immediate && activeSub.cancelAtPeriodEnd) {
+      throw new BadRequestException(
+        this.i18n.translate('billing.CANCELLATION_ALREADY_SCHEDULED', { lang }),
+      );
+    }
+
     const now = new Date();
     const { withinRefundWindow } = this.computeRefundWindow(activeSub, now);
 
@@ -1059,6 +1085,21 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       subscription.cancelAtPeriodEnd = false;
       subscription.cancelledAt = null;
 
+      // Encerra qualquer outra assinatura ativa anterior do usuário para evitar dupla vigência em upgrades
+      await manager.update(
+        Subscription,
+        {
+          userId: subscription.userId,
+          status: SubscriptionStatus.ACTIVE,
+          id: Not(subscription.id),
+        },
+        {
+          status: SubscriptionStatus.CANCELLED,
+          cancelledAt: now,
+          cancelAtPeriodEnd: false,
+        },
+      );
+
       await manager.update(
         User,
         { id: subscription.userId },
@@ -1126,8 +1167,22 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         sub.status = SubscriptionStatus.EXPIRED;
         sub.cancelledAt = sub.cancelledAt ?? now;
         await manager.save(Subscription, sub);
-        await manager.update(User, { id: sub.userId }, { plan: UserPlan.FREE });
-        downgradedUserIds.push(sub.userId);
+
+        const otherActive = await manager.findOne(Subscription, {
+          where: {
+            userId: sub.userId,
+            status: SubscriptionStatus.ACTIVE,
+            id: Not(sub.id),
+          },
+        });
+        if (!otherActive) {
+          await manager.update(
+            User,
+            { id: sub.userId },
+            { plan: UserPlan.FREE },
+          );
+          downgradedUserIds.push(sub.userId);
+        }
         expiredSubscriptions += 1;
       }
 

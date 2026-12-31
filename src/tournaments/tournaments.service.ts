@@ -835,6 +835,12 @@ export class TournamentsService {
         );
       }
 
+      if (!match.participantAId || !match.participantBId) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.CANNOT_MODIFY_BYE_MATCH', { lang }),
+        );
+      }
+
       const isDraw = dto.scoreA === dto.scoreB;
       if (isDraw && tournament.format === TournamentFormat.KNOCKOUT) {
         throw new BadRequestException(
@@ -965,6 +971,12 @@ export class TournamentsService {
       if (match.status !== TournamentMatchStatus.FINISHED) {
         throw new BadRequestException(
           this.i18n.translate('tournaments.MATCH_NOT_FINISHED', { lang }),
+        );
+      }
+
+      if (!match.participantAId || !match.participantBId) {
+        throw new BadRequestException(
+          this.i18n.translate('tournaments.CANNOT_MODIFY_BYE_MATCH', { lang }),
         );
       }
 

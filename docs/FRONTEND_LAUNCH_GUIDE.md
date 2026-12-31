@@ -205,8 +205,13 @@ export interface CreateEnterpriseInquiryPayload {
 ### Resposta de `GET /plans/my-plan`
 ```ts
 export interface MyPlanResponse {
+  planId: 'free' | 'basic' | 'pro' | 'enterprise';
   plan: string;
   price: number;
+  pricingModel: 'free' | 'fixed' | 'custom';
+  priceDisplay: string;
+  platformFeePercent: number;
+  isEnterprise: boolean;
   showAds: boolean; // derivado de !features.adFree
   features: {
     maxMatchesPerMonth: number | null;

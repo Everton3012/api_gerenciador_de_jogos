@@ -9,5 +9,6 @@
   "ALREADY_CHECKED_IN": "This ticket has already been checked in",
   "TICKET_NOT_VALID": "This ticket is not valid for check-in",
   "SANDBOX_DISABLED_IN_PRODUCTION": "Sandbox confirmation is disabled in production",
-  "NOT_A_SANDBOX_ORDER": "This order is not a sandbox order"
+  "NOT_A_SANDBOX_ORDER": "This order is not a sandbox order",
+  "ORDER_NOT_PENDING": "This order is no longer pending and cannot be confirmed"
 }

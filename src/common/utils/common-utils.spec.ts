@@ -49,11 +49,12 @@ describe('Common Utils (DRY helpers)', () => {
     );
   });
 
-  it('normalizeSlug removes accents/symbols and respects maxLength', () => {
+  it('normalizeSlug removes accents/symbols, falls back on empty, and respects maxLength', () => {
     expect(normalizeSlug('  Futebol de Salão (2027)!  ')).toBe(
       'futebol-de-salao-2027',
     );
     expect(normalizeSlug('a'.repeat(200), 20)).toHaveLength(20);
+    expect(normalizeSlug('🎮!!!')).toMatch(/^item-[a-f0-9]{8}$/);
   });
 
   it('generateCode creates uppercase prefixed hex codes', () => {

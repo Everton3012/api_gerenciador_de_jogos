@@ -12,5 +12,7 @@
   "INVALID_COUPON_DISCOUNT": "Provide either discountPercent or discountCents for the coupon",
   "ENTERPRISE_REQUIRES_CONTACT": "The Enterprise plan is contracted on demand via sales negotiation. Submit an inquiry at /plans/enterprise-inquiry.",
   "REFUND_WINDOW_EXPIRED": "Full refund is only available for immediate cancellation within 7 calendar days of activation",
-  "CANNOT_REACTIVATE_SUBSCRIPTION": "There is no scheduled cancellation eligible for reactivation in the current period"
+  "CANNOT_REACTIVATE_SUBSCRIPTION": "There is no scheduled cancellation eligible for reactivation in the current period",
+  "ALREADY_SUBSCRIBED_TO_PLAN": "You already have an active subscription for this plan",
+  "CANCELLATION_ALREADY_SCHEDULED": "End-of-period cancellation is already scheduled for this subscription"
 }

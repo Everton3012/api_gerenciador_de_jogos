@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -617,5 +618,101 @@ describe('BillingService & MercadoPagoProvider', () => {
     const reactivated = await service.reactivateMySubscription(user);
     expect(reactivated.cancelAtPeriodEnd).toBe(false);
     expect(reactivated.cancellationReason).toBeNull();
+  });
+
+  it('blocks duplicate checkout for same active plan and duplicate end_of_period cancellation', async () => {
+    const user = makeUser();
+    const future = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-existing',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: future,
+    });
+    await expect(
+      service.createCheckout(user, { planId: 'pro' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    subscriptionsRepo.findOne.mockResolvedValueOnce({
+      id: 'sub-already-cancelling',
+      userId: user.id,
+      planId: 'pro',
+      status: SubscriptionStatus.ACTIVE,
+      cancelAtPeriodEnd: true,
+      currentPeriodEnd: future,
+    });
+    await expect(
+      service.cancelMySubscription(user, {
+        mode: CancellationMode.END_OF_PERIOD,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('supersedes previous active subscriptions on upgrade and skips downgrade in reconcile if another is active', async () => {
+    const user = makeUser();
+    const newSub: Partial<Subscription> = {
+      id: 'sub-pro-new',
+      userId: user.id,
+      planId: 'pro',
+      externalReference: 'ref-upgrade',
+      status: SubscriptionStatus.PENDING,
+    };
+    manager.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(newSub);
+
+    await service.handleMercadoPagoWebhook(
+      {
+        id: 'evt-upgrade-1',
+        type: 'payment',
+        data: {
+          id: 'pay-upg-1',
+          status: 'approved',
+          external_reference: 'ref-upgrade',
+        },
+      },
+      {},
+    );
+
+    expect(manager.update).toHaveBeenCalledWith(
+      Subscription,
+      expect.objectContaining({
+        userId: user.id,
+        status: SubscriptionStatus.ACTIVE,
+      }),
+      expect.objectContaining({
+        status: SubscriptionStatus.CANCELLED,
+        cancelAtPeriodEnd: false,
+      }),
+    );
+
+    // If user still has another active subscription, reconcileExpired must not downgrade them to FREE
+    manager.update.mockClear();
+    manager.find
+      .mockResolvedValueOnce([
+        {
+          id: 'sub-old-basic',
+          userId: user.id,
+          planId: 'basic',
+          status: SubscriptionStatus.ACTIVE,
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: new Date(Date.now() - 60_000),
+          cancelledAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    manager.findOne.mockResolvedValueOnce({
+      id: 'sub-pro-new',
+      userId: user.id,
+      status: SubscriptionStatus.ACTIVE,
+    });
+
+    await service.reconcileExpired();
+    expect(manager.update).not.toHaveBeenCalledWith(
+      User,
+      { id: user.id },
+      { plan: UserPlan.FREE },
+    );
   });
 });
