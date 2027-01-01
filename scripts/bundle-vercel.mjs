@@ -1,9 +1,10 @@
 import { build } from 'esbuild';
-import { statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 
 const entryPoint = path.resolve(process.cwd(), 'dist', 'vercel.js');
 const outfile = path.resolve(process.cwd(), 'dist', 'vercel.cjs');
+const publicDir = path.resolve(process.cwd(), 'public');
 
 // Mantém apenas módulos nativos / assets CJS puros e peer dependencies opcionais não instaladas fora do bundle.
 // Todos os pacotes ESM do NestJS 12 (@nestjs/*, cache-manager, etc.) são empacotados em CJS puro,
@@ -66,5 +67,6 @@ await build({
   external,
 });
 
+mkdirSync(publicDir, { recursive: true });
 const sizeMb = (statSync(outfile).size / (1024 * 1024)).toFixed(2);
 console.log(`Vercel CJS bundle generated at ${outfile} (${sizeMb} MB)`);
