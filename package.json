@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "nest build",
+    "build:vercel": "npm run build && node scripts/bundle-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "openapi:export": "nest build && node dist/openapi/export-openapi.js",
     "contracts:generate": "npm run openapi:export && openapi-typescript docs/openapi.json -o docs/contracts/api.types.d.ts",
@@ -82,6 +83,7 @@
     "@types/passport-jwt": "^4.0.2",
     "@types/passport-oauth2": "^1.8.0",
     "@types/supertest": "^7.2.1",
+    "esbuild": "0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",

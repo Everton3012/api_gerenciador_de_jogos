@@ -26,7 +26,9 @@ import { resolveDatabaseConnectionConfig } from './database-ssl.util';
           url: resolved.url,
           autoLoadEntities: true,
           synchronize: false,
-          migrations: [path.join(__dirname, '..', 'migrations', '*.js')],
+          migrations: migrationsRun
+            ? [path.join(__dirname, '..', 'migrations', '*.js')]
+            : [],
           migrationsRun,
           ssl: resolved.ssl,
           extra: {

@@ -37,5 +37,10 @@ export default async function handler(
   res: Response,
 ): Promise<void> {
   const app = await getServerlessApp();
-  app(req, res);
+  await new Promise<void>((resolve, reject) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    res.once('error', reject);
+    app(req, res);
+  });
 }

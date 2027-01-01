@@ -10,14 +10,14 @@ import {
 
 function resolveI18nPath(): string {
   const candidates = [
-    path.join(__dirname, '../i18n'),
     path.join(__dirname, 'i18n'),
+    path.join(__dirname, '../i18n'),
     path.join(process.cwd(), 'dist', 'i18n'),
     path.join(process.cwd(), 'src', 'i18n'),
   ];
 
   for (const candidate of candidates) {
-    if (existsSync(candidate)) {
+    if (existsSync(path.join(candidate, 'pt-br'))) {
       return candidate;
     }
   }
