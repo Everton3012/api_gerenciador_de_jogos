@@ -86,8 +86,15 @@ export function configureApp(
     rawSwagger !== undefined ? rawSwagger === 'true' : nodeEnv !== 'production';
 
   if (swaggerEnabled) {
-    const document = SwaggerModule.createDocument(app, buildSwaggerConfig());
-    SwaggerModule.setup('api', app, document);
+    try {
+      const document = SwaggerModule.createDocument(app, buildSwaggerConfig());
+      SwaggerModule.setup('api', app, document);
+    } catch (error: unknown) {
+      logger.warn(
+        `Swagger UI disabled due to initialization error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { swaggerEnabled: false };
+    }
   }
 
   return { swaggerEnabled };
